@@ -60,7 +60,7 @@ Done when every user point has an answer and every finding is verified or labell
 
 ## 5. Draft the GitHub review
 
-Only the findings the user marks as relevant go in; when the user asks for the draft without marking any, every verified finding the PR introduces goes in. Write the draft outside every checkout (`~/.t3/worktrees/Dungeon/review-pr-<N>.md` under T3 Code, else the system temp folder), in this format (the payload script parses it):
+Only the findings the user marks as relevant go in; when the user asks for the draft without marking any, every verified finding the PR introduces that needs a change or an answer from the author goes in, and your report names the ones you left out. Write the draft outside every checkout (`~/.t3/worktrees/Dungeon/review-pr-<N>.md` under T3 Code, else the system temp folder), in this format (the payload script parses it):
 
 ````md
 # Review-Entwurf PR #<N> – <Titel>
@@ -84,6 +84,13 @@ Kommentartext …
 
 Line numbers are PR-head lines (`git show pr-<N>:<path> | grep -n`). A `suggestion` replaces exactly the commented range, so span every line it rewrites. File-level comments are not possible in a review payload; anchor those to the class declaration line.
 
+The status is the verdict of a requested reviewer:
+
+- `Request changes` when the draft holds at least one comment. Required fixes, opinions, and questions all count: each asks the author for a change or an answer.
+- `Approve` when nothing needs the author's attention. A point too unimportant to need an answer stays out of the review, so an approval has no comments, no body, and no draft.
+
+When the user is neither requested as a reviewer nor an earlier reviewer of the PR (`gh pr view <N> --json reviewRequests,reviews`), the review is an opinion without a verdict: `Comment`, whatever it holds.
+
 ### Review style
 
 The draft goes out under the user's account, so it reads like the user's own reviews. When `STYLE.local.md` exists in this skill folder, follow it. Otherwise read the user's past reviews (`<login>` from `gh api user --jq .login`) and match their language, length, and tone; when they have none, ask the user for the language and tone:
@@ -98,11 +105,11 @@ Build the payload with [`scripts/build_review_payload.py`](scripts/build_review_
 
 ```sh
 python <skill folder>/scripts/build_review_payload.py \
-  <draft.md> <headRefOid> REQUEST_CHANGES <payload.json>
+  <draft.md> <headRefOid> <EVENT> <payload.json>
 gh api -X POST repos/Dungeon-CampusMinden/Dungeon/pulls/<N>/reviews --input <payload.json>
 ```
 
-Use `COMMENT` or `APPROVE` as the event when the draft's status says so. Afterwards, under T3 Code, link the PR to the thread with `link_pull_request`, and report the review URL.
+`<EVENT>` is the draft's status: `REQUEST_CHANGES` or `COMMENT`. An approval has no draft: `gh api -X POST repos/Dungeon-CampusMinden/Dungeon/pulls/<N>/reviews -f event=APPROVE -f commit_id=<headRefOid>`. Afterwards, under T3 Code, link the PR to the thread with `link_pull_request`, and report the review URL.
 
 ## 7. Re-review after updates
 
