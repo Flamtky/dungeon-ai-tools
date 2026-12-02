@@ -42,13 +42,13 @@ Done when every hunk belongs to exactly one unit: the units' line counts add up 
 
 ## 4. Minimal-diff pass
 
-Pick the **reviewers**: the review pair that the user's instructions name. Where they name none, look at what is installed (`codex --version`, `claude --version`, under T3 Code `orchestrator_capabilities`) and take one model of another provider; with your own provider alone, a fresh subagent on its strongest other model, or on your own model when it offers no other.
+Pick the **reviewers**: every reviewer the user's instructions name for reviews, however many they list. Where they name none, look at what is installed (`codex --version`, `claude --version`, under T3 Code `orchestrator_capabilities`) and take one model of another provider; with your own provider alone, a fresh subagent on its strongest other model, or on your own model when it offers no other.
 
 Delegate a read-only review to each reviewer through T3 `delegate_task`, the CLI (`codex exec`, `claude -p`), or your own subagent tool. Give each the base, the diff command, the requirements, and your ledger. Their one question:
 
 > What can be removed or simplified while every requirement still holds? For each proposal, show the smaller alternative (exact deletion or code) and the lines saved. Contest any ledger verdict you disagree with.
 
-If quota or an outage blocks a reviewer, follow the quota rule in the user's instructions, or continue with the remaining one where they have none; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `ship` run, follow its quota rule instead.
+If quota or an outage blocks a reviewer, or no route here can start it, follow the quota rule in the user's instructions, or continue with the remaining ones where they have none; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `ship` run, follow its quota rule instead.
 
 Check each proposal against the code yourself and mark it **accept** or **reject**, with a reason when you reject.
 

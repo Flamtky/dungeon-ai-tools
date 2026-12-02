@@ -61,11 +61,14 @@ contain the linked files; agents read them from the main checkout.
 
 ## Models
 
-The skills name no models. They read them from the model table in your own agent instructions
-(`~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`): the review pair, the row for critical reviews, and
-the model for threads that `ship` launches on another machine. Without a table, `ready-check`
-and `ship` pick from what is installed (another provider's model, or a subagent of your own
-provider), and `dungeon-pr-review` skips its second pass, which also needs T3 Code.
+The skills name no models. They read them from your own agent instructions
+(`~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`): the reviewers you name for reviews (as many as you
+list), your model table, and the model for threads that `ship` launches on another machine. Without reviewers,
+`ready-check` and `ship` pick from what is installed (another provider's model, or a subagent of
+your own provider), and `dungeon-pr-review` takes another provider's model from the row for
+critical reviews; without that row, or without T3 Code, it skips its second passes. A listed
+reviewer that cannot start counts as blocked: the skills follow your quota rule and continue
+with the rest.
 
 ## Private additions
 

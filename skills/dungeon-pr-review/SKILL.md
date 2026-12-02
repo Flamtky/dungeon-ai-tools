@@ -1,6 +1,6 @@
 ---
 name: dungeon-pr-review
-description: Review workflow for pull requests in the Dungeon repo (Dungeon-CampusMinden/Dungeon): local review, optional second pass by another model, GitHub review draft in the user's style, posted only on request, re-reviews after updates. Use whenever the user requests a review of a Dungeon PR, e.g. "review PR 3255", "lokaler review von pr …", "guck dir den PR an", or attaches a PR reference and asks for findings.
+description: Review workflow for pull requests in the Dungeon repo (Dungeon-CampusMinden/Dungeon): local review, optional second passes by other models, GitHub review draft in the user's style, posted only on request, re-reviews after updates. Use whenever the user requests a review of a Dungeon PR, e.g. "review PR 3255", "lokaler review von pr …", "guck dir den PR an", or attaches a PR reference and asks for findings.
 ---
 
 # Dungeon PR review
@@ -19,23 +19,23 @@ git diff <base> pr-<N>
 
 `<base>` is the SHA that `git merge-base` prints. Read the linked issue (`gh issue view <number> --json title,body,comments`) and the existing review threads before your own pass. Read files at PR head with `git show pr-<N>:<path>` and at the base with `git show <base>:<path>`. Never check the PR out in the user's working tree or worktree; the branch there may be renamed or in use.
 
-## 2. Start the second pass in the background
+## 2. Start the second passes in the background
 
-A model of another provider reviews the PR alongside you. Take its provider, model, and effort from the model table in the user's instructions: the row for critical reviews. This step needs T3 Code and such a row; without either, skip it and say in the report that the review had one pass. Run it right away through the T3 MCP (`delegate_task`), not a CLI, and do your own pass (step 3) while it works:
+Other reviewers check the PR alongside you, each independently; a listed reviewer on your own model runs too. Take the reviewers from the user's instructions: every reviewer they name for reviews, however many they list, each with its provider, model, and effort; where they name none, one model of another provider from the row for critical reviews in their model table. This step needs T3 Code and at least one reviewer; without either, skip it and say in the report that the review had one pass. Start every reviewer right away through the T3 MCP (`delegate_task`), not a CLI, and do your own pass (step 3) while they work:
 
 ```json
 {
-  "title": "PR <N> second review",
+  "title": "PR <N> review <model>",
   "role": "review",
   "mode": "async",
-  "clientRequestId": "pr<N>-second-review-<round>",
+  "clientRequestId": "pr<N>-review-<model>-<round>",
   "target": {"providerInstanceId": "<provider>", "model": "<model>",
              "options": {"<effort option>": "<effort>"}},
   "task": "<prompt>"
 }
 ```
 
-`orchestrator_capabilities` names each provider's models and its effort option. Keep the returned `taskId`. Its completion wakes this thread, so end the turn instead of polling; read the result with `task_status`. Each further round is a new `delegate_task` call with its own `clientRequestId`.
+`orchestrator_capabilities` names each provider's models and its effort option. Keep each returned `taskId`. Each completion wakes this thread, so end the turn instead of polling; read each result with `task_status`. When quota or an outage blocks a reviewer, or no provider here can start it, follow the quota rule in the user's instructions, else continue with the rest; when none finishes, say in the report that the review had one pass. Each further round starts every reviewer again, each with a new `clientRequestId`.
 
 The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / `git show` commands, the PR intent from its description, each of the user's points with the request to judge it (agree/disagree, why, cleaner alternative in this codebase, and whether the code already existed at `<base>`), your own suspicions as a checklist, and the rules: read-only, only report findings verified in code, each with file:line, concrete failure scenario, and severity; skip style nits; answer in German, concisely.
 
@@ -52,7 +52,8 @@ The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / 
 Verify each second-pass finding in code yourself; drop what you cannot confirm, or label it unproven. Report in German:
 
 - the answer to each user point (one short section each),
-- remaining findings as a table with P1–P3, pre-existing issues marked,
+- remaining findings as a table with P1–P3 and the reviewers who raised each, pre-existing issues marked,
+- dropped second-pass findings, one line each with the reason,
 - what was checked and found fine, in one line,
 - the note that everything is static (nothing run).
 
