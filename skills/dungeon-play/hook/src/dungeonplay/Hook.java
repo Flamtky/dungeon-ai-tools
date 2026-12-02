@@ -38,6 +38,8 @@ import engine.systems.DrawSystem;
 import engine.utils.Direction;
 import engine.utils.IVoidFunction;
 import engine.utils.Point;
+import engine.utils.settings.ClientSettings;
+import engine.utils.settings.SettingValue;
 import feature.components.HealthComponent;
 import feature.components.ItemComponent;
 import feature.components.InventoryComponent;
@@ -119,6 +121,11 @@ public final class Hook {
   private static final int MAX_WIDGETS = 60;
   private static final int MAX_ENTITIES = 15;
   private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+  // A Linux game on a virtual display draws with software GL; a Windows or desktop window has a GPU.
+  private static final boolean SOFTWARE_GL =
+      !WINDOWS && !"always".equals(System.getenv("DUNGEON_PLAY_RENDER"));
+  // Software GL spreads each frame over every core; 30 matches the grab rate of view and record.
+  private static final int SOFTWARE_FRAME_LIMIT = 30;
   private static String kind;
   private static Path dir;
 
@@ -205,6 +212,7 @@ public final class Hook {
         ensureRenderGate();
         Desk.mark();
       }
+      if (!settingsApplied) applySettings();
       ensureSoundLog();
     } catch (Exception e) {
       if (!gateFailed) e.printStackTrace();
@@ -218,6 +226,27 @@ public final class Hook {
   private static int ticks;
   private static boolean tickFailed;
   private static boolean gateFailed;
+  private static boolean settingsApplied;
+
+  /**
+   * Sets the game's settings once at start: a software-GL game is capped at {@link
+   * #SOFTWARE_FRAME_LIMIT}, and {@code DUNGEON_PLAY_REDUCE_EFFECTS=1} turns on reduced effects. Both
+   * go through the game's own settings, so its settings menu shows them and can change them back.
+   */
+  @SuppressWarnings("unchecked")
+  private static void applySettings() {
+    settingsApplied = true;
+    if (SOFTWARE_GL) {
+      SettingValue<Integer> limit = (SettingValue<Integer>) ClientSettings.getSetting("settings.frame_limit");
+      if (limit != null) limit.value(SOFTWARE_FRAME_LIMIT);
+      else Gdx.graphics.setForegroundFPS(SOFTWARE_FRAME_LIMIT);
+    }
+    if ("1".equals(System.getenv("DUNGEON_PLAY_REDUCE_EFFECTS"))) {
+      SettingValue<Boolean> reduce = (SettingValue<Boolean>) ClientSettings.getSetting("settings.reduce_effects");
+      if (reduce != null) reduce.value(true);
+      else System.err.println("dungeon-play: this checkout has no reduce-effects setting");
+    }
+  }
 
   private static void tick() {
     if (++ticks % 5 != 0) return;
@@ -1048,7 +1077,7 @@ public final class Hook {
   // behind its tick rate. Unless something looks (shot, look, record), the gate unsets DrawSystem's
   // stable width between DrawSystem.execute and DrawSystem.render, so render skips the scene; the HUD
   // stage still draws, and animations keep updating.
-  private static volatile boolean sceneOn = WINDOWS || "always".equals(System.getenv("DUNGEON_PLAY_RENDER"));
+  private static volatile boolean sceneOn = !SOFTWARE_GL;
   private static Field stableWidth;
   // DrawSystem advances its shader clock only when it renders; the gate keeps it running.
   private static Field secondsElapsed;

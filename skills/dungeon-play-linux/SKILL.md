@@ -9,14 +9,14 @@ description: Play the Dungeon game on Linux through a virtual display, out of th
 
 Games started this way carry an in-game hook, loaded from the `dungeon-play` folder beside this skill's own at launch; the repository stays unchanged. The hook answers in text: hero position, inventory, open dialogs with their texts and container contents, visible buttons and texts, the interactables nearby with `#id`, distance and screen pixel, and every change since the last look (items picked up, dialogs opened, hit points, players joining). It also walks, interacts, teleports and sets up state. Text is cheap and exact; every screenshot you `Read` costs image budget. Work from text and read images only when the look itself is under test.
 
-The hook draws the game world only while `shot`, `look` or `record` captures it, so the game runs at full speed (rendering under software GL would drop it to 5 to 10 FPS). An open `view` keeps the world drawn. Menus, dialogs and the HUD always draw.
+The hook draws the game world only while `shot`, `look` or `record` captures it, so the game runs at full speed (rendering under software GL would drop it to 5 to 10 FPS). An open `view` keeps the world drawn. Menus, dialogs and the HUD always draw. The hook caps a game on a virtual display at 30 FPS through the game's FPS limit setting, the rate `view` and `record` grab at; the settings menu can lift it. `DUNGEON_PLAY_REDUCE_EFFECTS=1` in front of `start` or `mp` turns on the game's "Reduce effects" setting (less glow, fog and particles, steady light), so a watched or recorded scene reaches those 30 FPS instead of about 20. Start with it by default; leave it out when the test or its screenshots and videos concern the look itself: lighting, fog, particles, shaders, or media that show reviewers or the user how the game looks.
 
 ## 1. Start
 
 ```bash
-dungeon-play mp runGameOfGames -               # rooms with a main menu: straight to the hero (host, tracking declined, name, character)
-dungeon-play mp runGameOfGames - Bob           # multiplayer: host (default name), Bob joins; more names, more joiners
-dungeon-play start runMushRoom                 # the game as it launches (menu or level); any :game:run* task from game/build.gradle
+DUNGEON_PLAY_REDUCE_EFFECTS=1 dungeon-play mp runGameOfGames -       # rooms with a main menu: straight to the hero (host, tracking declined, name, character)
+DUNGEON_PLAY_REDUCE_EFFECTS=1 dungeon-play mp runGameOfGames - Bob   # multiplayer: host (default name), Bob joins; more names, more joiners
+DUNGEON_PLAY_REDUCE_EFFECTS=1 dungeon-play start runMushRoom         # the game as it launches (menu or level); any :game:run* task from game/build.gradle
 ```
 
 `start` returns once the game renders; `mp` returns once every hero is in the game, in any menu language and with a room's own host label. On failure both print the log tail and stop what they started. Both take the first free display from :100 on (other agents use this machine too) and print it, `mp` one per player; pass `DUNGEON_PLAY_DISPLAY=<display>` to every later command. A display belongs to the checkout that started its game: every command from another checkout, `stop` included, fails and names the owner, and `dungeon-play --force <command>` runs it anyway. Each display gets its own network port (50000 + display number). Starts from the same checkout build one after another, then load in parallel. A room offers only as many players as it has characters (GameOfGames: two); rooms without Join Game (SystemRecovery) run the host only.
