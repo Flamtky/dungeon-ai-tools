@@ -312,7 +312,10 @@ launch() {  # launch <window|server> <task> [gradle args]
   else
     # Only who holds the cookie reaches the display: an open one would let every local user watch,
     # type, and draw on the GPU through it. The cookie goes in through a pipe, which no process list shows.
+    # An X server given no cookie would start open, so a start without one ends here.
+    install -m 600 /dev/null "$STATE/xauth"
     echo "add $DISP . $(mcookie)" | xauth -q -f "$STATE/xauth" source -
+    [[ -s "$STATE/xauth" ]] || die "could not write the cookie of $DISP to $STATE.last/xauth"
     if gpu && start_weston; then
       XDG_RUNTIME_DIR="$STATE/xdg" WAYLAND_DISPLAY=wl setsid Xwayland "$DISP" -auth "$STATE/xauth" -noreset -nolisten tcp >"$STATE/xwayland.log" 2>&1 &
       echo $! >"$STATE/xserver.pid"
@@ -515,8 +518,10 @@ case "$cmd" in
       if view_pid >/dev/null; then echo "view on $DISP is already open"; exit 0; fi
       render on
       # The window opens on the user's display and grabs the game's: it needs the cookies of both.
-      xauth -q -f "$STATE/view.xauth" merge "$STATE/xauth" 2>/dev/null
+      # The game's goes in last: it replaces an old cookie for this display number in the user's file.
+      install -m 600 /dev/null "$STATE/view.xauth"
       xauth -q -f "$STATE/view.xauth" merge "$USER_XAUTHORITY" 2>/dev/null || true
+      xauth -q -f "$STATE/view.xauth" merge "$STATE/xauth"
       # The window plays a live grab of the display in a session of its own; closing it ends the view.
       DUNGEON_PLAY_DISPLAY="$DISP" DISPLAY="$USER_DISPLAY" XAUTHORITY="$STATE/view.xauth" setsid bash -c \
         '"$@"; DUNGEON_PLAY_VIEW=$$ exec "$0" --force view off' "$(readlink -f "$0")" \
