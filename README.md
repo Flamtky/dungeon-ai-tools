@@ -51,7 +51,7 @@ contain the linked files; agents read them from the main checkout.
 
 - `dungeon-play` on Windows: PowerShell 7, the JDK Dungeon builds with, `ffmpeg` for video, and
   `~/.local/bin` on `PATH`.
-- `dungeon-play` on Linux: `Xvfb`, `xdotool`, `ffmpeg`, the JDK Dungeon builds with, and
+- `dungeon-play` on Linux: `Xvfb`, `xauth`, `mcookie`, `xdotool`, `ffmpeg`, the JDK Dungeon builds with, and
   `~/.local/bin` on `PATH`.
   With `weston` and `Xwayland` installed and a GPU render node (`/dev/dri/renderD*`) the user may
   open, games draw on the GPU instead of in software.

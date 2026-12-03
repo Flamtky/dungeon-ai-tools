@@ -231,7 +231,7 @@ public final class Hook {
 
   /**
    * Sets the game's settings once at start: a game on a virtual display is capped at {@link
-   * #VIRTUAL_FRAME_LIMIT}, and {@code DUNGEON_PLAY_REDUCE_EFFECTS=1} turns on reduced effects. Both
+   * #VIRTUAL_FRAME_LIMIT}, and {@code DUNGEON_PLAY_REDUCE_EFFECTS=1} turns on reduced effects where software GL draws. Both
    * go through the game's own settings, so its settings menu shows them and can change them back.
    */
   @SuppressWarnings("unchecked")
@@ -242,7 +242,11 @@ public final class Hook {
       if (limit != null) limit.value(VIRTUAL_FRAME_LIMIT);
       else Gdx.graphics.setForegroundFPS(VIRTUAL_FRAME_LIMIT);
     }
-    if ("1".equals(System.getenv("DUNGEON_PLAY_REDUCE_EFFECTS"))) {
+    String renderer = String.valueOf(Gdx.gl.glGetString(GL20.GL_RENDERER));
+    System.err.println("dungeon-play: drawn by " + renderer);
+    // Reduced effects make up for software GL; a GPU draws full effects at the frame limit.
+    boolean software = renderer.contains("llvmpipe") || renderer.contains("softpipe");
+    if (software && "1".equals(System.getenv("DUNGEON_PLAY_REDUCE_EFFECTS"))) {
       SettingValue<Boolean> reduce = (SettingValue<Boolean>) ClientSettings.getSetting("settings.reduce_effects");
       if (reduce != null) reduce.value(true);
       else System.err.println("dungeon-play: this checkout has no reduce-effects setting");
@@ -1075,9 +1079,10 @@ public final class Hook {
   // ---- render gate (game process)
 
   // Nobody sees a virtual display, and under software GL its scene costs ~100 ms per frame, so a
-  // rendered game stutters and may fall behind its tick rate. Unless something looks (shot, look, record), the gate unsets DrawSystem's
-  // stable width between DrawSystem.execute and DrawSystem.render, so render skips the scene; the HUD
-  // stage still draws, and animations keep updating.
+  // rendered game stutters and may fall behind its tick rate. Unless something looks (shot, look,
+  // record), the gate unsets DrawSystem's stable width between DrawSystem.execute and
+  // DrawSystem.render, so render skips the scene; the HUD stage still draws, and animations keep
+  // updating.
   private static volatile boolean sceneOn = !VIRTUAL_DISPLAY;
   private static Field stableWidth;
   // DrawSystem advances its shader clock only when it renders; the gate keeps it running.

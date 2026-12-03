@@ -94,8 +94,35 @@ gpu() {
   for n in /dev/dri/renderD*; do [[ -r "$n" && -w "$n" ]] && return 0; done
   return 1
 }
+# Starts a headless Wayland compositor that draws on the GPU, for a full-screen X server on it: the
+# game and every tool here speak X11. Its socket lives in the game's state. Fails when the compositor
+# does not come up or draws in software, where Xvfb is the lighter display.
+start_weston() {
+  mkdir -m 700 "$STATE/xdg"
+  XDG_RUNTIME_DIR="$STATE/xdg" setsid weston --no-config --backend=headless-backend.so --use-gl --shell=kiosk-shell.so \
+    --idle-time=0 --width="${SIZE%x*}" --height="${SIZE#*x}" --socket=wl >"$STATE/weston.log" 2>&1 &
+  echo $! >"$STATE/weston.pid"
+  for _ in $(seq 50); do [[ -S "$STATE/xdg/wl" ]] && break; alive weston || break; sleep 0.1; done
+  if [[ -S "$STATE/xdg/wl" ]] && ! grep -qE 'GL renderer: .*(llvmpipe|softpipe)' "$STATE/weston.log"; then return 0; fi
+  end_process weston; rm -f "$STATE/weston.pid"
+  return 1
+}
+# Ends the display process whose pid file is $1 and waits for it; the name check covers a pid that
+# has gone to another process since.
+end_process() {
+  local pid; pid="$(cat "$STATE/$1.pid" 2>/dev/null)" || return 0
+  grep -qsaE "Xvfb|Xwayland|weston" "/proc/$pid/cmdline" || return 0
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done
+  kill -9 "$pid" 2>/dev/null || true
+}
 alive() { [[ -f "$STATE/$1.pid" ]] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
 win() { [[ -f "$STATE/window" ]] || die "no game window on $DISP (run: dungeon-play start <task>)"; cat "$STATE/window"; }
+# What draws the game, as the hook logs it at the first frame.
+renderer() {
+  for _ in $(seq 20); do grep -aqm1 '^dungeon-play: drawn by ' "$STATE/game.log" && break; sleep 0.1; done
+  grep -am1 '^dungeon-play: drawn by ' "$STATE/game.log" | cut -d' ' -f2- || echo "renderer unknown"
+}
 cleanlog() { grep -avE "$NOISE" "$STATE/game.log" 2>/dev/null || true; }
 
 # Fails loudly when the game died, instead of acting on a dead window.
@@ -265,26 +292,21 @@ launch() {  # launch <window|server> <task> [gradle args]
   if [[ "${DUNGEON_PLAY_DESKTOP:-}" == 1 && "$mode" == window ]]; then
     [[ -n "$USER_DISPLAY${WAYLAND_DISPLAY:-}" ]] || die "a desktop game needs a desktop: neither DISPLAY nor WAYLAND_DISPLAY is set"
     touch "$STATE/desktop"; use_display "$d"
-    # A GPU draws the scene at full speed, so the hook's render gate stays open.
+    # The window is on screen, so the hook's render gate stays open.
     export DUNGEON_PLAY_RENDER=always
   else
-    if gpu; then
-      # A headless Wayland compositor draws on the GPU; a full-screen X server on it is the game's
-      # display, since the game and every tool here speak X11. Their socket lives in the game's state.
-      # The GPU draws full effects at the frame limit, so reduced effects stay off.
-      unset DUNGEON_PLAY_REDUCE_EFFECTS
-      mkdir -m 700 "$STATE/xdg"
-      XDG_RUNTIME_DIR="$STATE/xdg" setsid weston --backend=headless-backend.so --use-gl --shell=kiosk-shell.so \
-        --idle-time=0 --width="${SIZE%x*}" --height="${SIZE#*x}" --socket=wl >"$STATE/weston.log" 2>&1 &
-      echo $! >"$STATE/weston.pid"
-      for _ in $(seq 50); do [[ -S "$STATE/xdg/wl" ]] && break; sleep 0.1; done
-      [[ -S "$STATE/xdg/wl" ]] || die "weston did not start; log: $STATE.last/weston.log"
-      XDG_RUNTIME_DIR="$STATE/xdg" WAYLAND_DISPLAY=wl setsid Xwayland "$DISP" -noreset -nolisten tcp >"$STATE/xserver.log" 2>&1 &
+    # Only who holds the cookie reaches the display: an open one would let every local user watch,
+    # type, and draw on the GPU through it. The cookie sits in the user's X authority file, which the
+    # game and every tool here read by themselves.
+    xauth -q add "$DISP" . "$(mcookie)"; xauth -q extract "$STATE/xauth" "$DISP"
+    if gpu && start_weston; then
+      XDG_RUNTIME_DIR="$STATE/xdg" WAYLAND_DISPLAY=wl setsid Xwayland "$DISP" -auth "$STATE/xauth" -noreset -nolisten tcp >"$STATE/xserver.log" 2>&1 &
     else
-      setsid Xvfb "$DISP" -screen 0 "${SIZE}x24" -nolisten tcp >"$STATE/xserver.log" 2>&1 &
+      setsid Xvfb "$DISP" -screen 0 "${SIZE}x24" -auth "$STATE/xauth" -nolisten tcp >"$STATE/xserver.log" 2>&1 &
     fi
     echo $! >"$STATE/xserver.pid"
-    for _ in $(seq 50); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.1; done
+    for _ in $(seq 50); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; alive xserver || break; sleep 0.1; done
+    xdotool getdisplaygeometry >/dev/null 2>&1 || die "the display $DISP did not start; log: $STATE.last/xserver.log"
   fi
   # The game opens no audio device, so nobody hears it; DUNGEON_PLAY_SOUND=1 plays it aloud.
   [[ "${DUNGEON_PLAY_SOUND:-}" == 1 ]] || export ALSOFT_DRIVERS=null
@@ -304,14 +326,14 @@ launch() {  # launch <window|server> <task> [gradle args]
   done
   chan_ok "$chan" || die "game did not come up within 300 s; log: $STATE.last/game.log"
   if [[ -n "$DESKTOP" ]]; then
-    echo "desktop window on DUNGEON_PLAY_DISPLAY=$DISP, port $PORT; log: $STATE/game.log"
+    echo "desktop window on DUNGEON_PLAY_DISPLAY=$DISP, port $PORT; $(renderer); log: $STATE/game.log"
   elif [[ "$mode" == window ]]; then
     local w=""
     for _ in $(seq 40); do w=$(xdotool search --onlyvisible --name . 2>/dev/null | head -1 || true); [[ -n "$w" ]] && break; sleep 0.25; done
     [[ -n "$w" ]] || die "game runs but no window appeared; log: $STATE.last/game.log"
     echo "$w" >"$STATE/window"
     xdotool windowmove "$w" 0 0 windowsize "$w" "${SIZE%x*}" "${SIZE#*x}"
-    echo "window $w \"$(xdotool getwindowname "$w")\" on DUNGEON_PLAY_DISPLAY=$DISP, port $PORT; log: $STATE/game.log"
+    echo "window $w \"$(xdotool getwindowname "$w")\" on DUNGEON_PLAY_DISPLAY=$DISP, port $PORT; $(renderer); log: $STATE/game.log"
   else
     echo "server running on DUNGEON_PLAY_DISPLAY=$DISP, port $PORT; log: $STATE/game.log"
   fi
@@ -584,10 +606,8 @@ case "$cmd" in
     for p in $(owned); do kill "$p" 2>/dev/null || true; done
     sleep 1
     for p in $(owned); do kill -9 "$p" 2>/dev/null || true; done
-    # The display's own processes, checked by name: a pid may have gone to another process since.
-    for p in xserver weston; do
-      if alive "$p" && grep -qsaE "Xvfb|Xwayland|weston" "/proc/$(cat "$STATE/$p.pid")/cmdline"; then kill "$(cat "$STATE/$p.pid")"; fi
-    done
+    end_process xserver; end_process weston
+    [[ -n "$DESKTOP" ]] || xauth -q remove "$DISP" 2>/dev/null || true
     rm -rf "$STATE.last"; mv "$STATE" "$STATE.last"
     echo "stopped $DISP; log kept in $STATE.last/game.log" ;;
   *) sed -n "2,/^set -euo/p" "$0" | sed "\$d"; exit 1 ;;
