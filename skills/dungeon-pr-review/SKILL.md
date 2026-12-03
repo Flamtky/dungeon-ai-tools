@@ -5,7 +5,7 @@ description: Review workflow for pull requests in the Dungeon repo (Dungeon-Camp
 
 # Dungeon PR review
 
-The review stays read-only until the user explicitly asks to post it; the one exception is the approval that ends a re-review under the conditions in step 7. The user's own observations come first: answer each one, then add findings of your own.
+The review stays read-only until the user explicitly asks to post it; the one exception is the approval that ends a re-review under the conditions in step 7. Read-only means no change to tracked files or to GitHub; running the tests or the game is part of the review. The user's own observations come first: answer each one, then add findings of your own.
 
 ## 1. Load the PR without touching any checkout
 
@@ -37,7 +37,7 @@ Other reviewers check the PR alongside you, each independently; a listed reviewe
 
 `orchestrator_capabilities` names each provider's models and its effort option. Keep each returned `taskId`. Each completion wakes this thread, so end the turn instead of polling; read each result with `task_status`. When quota or an outage blocks a reviewer, or no provider here can start it, follow the quota rule in the user's instructions, else continue with the rest; when none finishes, say in the report that the review had one pass. Each further round starts every reviewer again, each with a new `clientRequestId`.
 
-The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / `git show` commands, the PR intent from its description, each of the user's points with the request to judge it (agree/disagree, why, cleaner alternative in this codebase, and whether the code already existed at `<base>`), your own suspicions as a checklist, and the rules: read-only, only report findings verified in code, each with file:line, concrete failure scenario, and severity; skip style nits; answer in German, concisely.
+The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / `git show` commands, the PR intent from its description, each of the user's points with the request to judge it (agree/disagree, why, cleaner alternative in this codebase, and whether the code already existed at `<base>`), your own suspicions as a checklist, and the rules: no change to tracked files or to GitHub, only report findings verified in code or in the running game, each with file:line, concrete failure scenario, and severity; skip style nits; answer in German, concisely. The prompt also tells each reviewer that it may start the game at any time to check a finding (the paragraph "Check in the running game" in step 3, copied in).
 
 ## 3. Do your own pass
 
@@ -47,15 +47,17 @@ The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / 
 - Check these lenses: changes the feature does not need, needless complexity or abstraction, existing APIs and patterns left unused (`DungeonLogger`, existing assets and components), fully qualified class names instead of imports, nullable public returns instead of `Optional`, and tests beyond the central behaviour of the change: a test whose assertion another test already covers, a further input for the same branch, an edge case the change does not create, bulk checks of content. Name the tests that can go and the ones that carry the change, and the central behaviour the change introduces that no test covers.
 - When a conclusion depends on library behaviour, read the library source instead of guessing. libGDX sources live in `~/.gradle/caches/modules-2/files-2.1/com.badlogicgames.gdx/gdx/<version>/*/gdx-<version>-sources.jar`.
 
+**Check in the running game.** When a finding or a doubt is about what the player sees or how the game behaves (rendered text and glyphs, layout, a dialog or menu flow, an interaction, multiplayer sync), play it instead of inferring it from code. The `dungeon-play` skill starts the game on a virtual display and answers in text and screenshots; its `start` builds from the current directory, so run it in a detached worktree of the PR head (`git worktree add --detach <path> pr-<N>`). Stop the game and remove the worktree (`git worktree remove --force <path>`) before your final reply.
+
 ## 4. Merge and report
 
-Verify each second-pass finding in code yourself; drop what you cannot confirm, or label it unproven. Report in German:
+Verify each second-pass finding yourself, in code or in the running game; drop what you cannot confirm, or label it unproven. Report in German:
 
 - the answer to each user point (one short section each),
 - remaining findings as a table with P1–P3 and the reviewers who raised each, pre-existing issues marked,
 - dropped second-pass findings, one line each with the reason,
 - what was checked and found fine, in one line,
-- the note that everything is static (nothing run).
+- what you checked in the running game, with the screenshot where the look is the finding, and which findings rest on reading code alone.
 
 Done when every user point has an answer and every finding is verified or labelled.
 
