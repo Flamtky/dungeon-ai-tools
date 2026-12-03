@@ -81,12 +81,12 @@ DISP="${DUNGEON_PLAY_DISPLAY:-:100}"; use_display "${DISP#:}"
 NOISE='ALSA lib|^\s+at |^\s*\.\.\. [0-9]+ more|LWJGL|Unsafe|sun\.misc|Generated internal assets|NOTE: Picked up JDK_JAVA_OPTIONS|connection preamble|Failed connection handshake|^\[Controllers\]'
 
 die() { echo "$*" >&2; exit 1; }
-# The folder of every game's state. It holds the displays' cookies, so it must be this user's own:
-# in another user's folder that user could swap a game's state.
+# The folder of every game's state. It holds the displays' cookies, so it must be this user's own and
+# closed to everyone else: who can write in it or in a game's folder could swap a game's state.
 state_root() {
   mkdir -p /tmp/dungeon-play
   [[ -O /tmp/dungeon-play ]] || die "/tmp/dungeon-play belongs to another user; remove it or have it removed"
-  chmod go-w /tmp/dungeon-play
+  chmod 700 /tmp/dungeon-play
 }
 # The checkout a command runs from: its Git root, else the directory itself.
 checkout() { git rev-parse --show-toplevel 2>/dev/null || pwd -P; }
@@ -129,7 +129,7 @@ end_process() {
   kill -9 "$pid" 2>/dev/null || true
   for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done
 }
-# Waits until the X server just started answers; fails when it ends, hangs or stays silent for 5 s.
+# Waits until the X server just started answers; fails when it ends, hangs or stays silent for about 5 s.
 x_up() {
   local end=$((SECONDS + 5))
   while ((SECONDS < end)); do
