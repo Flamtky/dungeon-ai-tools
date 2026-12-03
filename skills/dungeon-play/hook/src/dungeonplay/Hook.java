@@ -121,11 +121,12 @@ public final class Hook {
   private static final int MAX_WIDGETS = 60;
   private static final int MAX_ENTITIES = 15;
   private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
-  // A Linux game on a virtual display draws with software GL; a Windows or desktop window has a GPU.
-  private static final boolean SOFTWARE_GL =
+  // A Linux game on a virtual display, which nobody sees unless something captures it; a Windows or
+  // desktop window is on screen.
+  private static final boolean VIRTUAL_DISPLAY =
       !WINDOWS && !"always".equals(System.getenv("DUNGEON_PLAY_RENDER"));
-  // Software GL spreads each frame over every core; 30 matches the grab rate of view and record.
-  private static final int SOFTWARE_FRAME_LIMIT = 30;
+  // 30 matches the grab rate of view and record; software GL spreads each frame over every core.
+  private static final int VIRTUAL_FRAME_LIMIT = 30;
   private static String kind;
   private static Path dir;
 
@@ -206,7 +207,7 @@ public final class Hook {
   /** Runs once per frame on the game thread (libGDX runnable that posts itself again). */
   private static void frame() {
     try {
-      // A GPU renders the scene at full speed, so only the software GL of a virtual display is gated.
+      // A window on screen always shows the scene, so only a virtual display is gated.
       if (WINDOWS) Desk.keep();
       else {
         ensureRenderGate();
@@ -229,17 +230,17 @@ public final class Hook {
   private static boolean settingsApplied;
 
   /**
-   * Sets the game's settings once at start: a software-GL game is capped at {@link
-   * #SOFTWARE_FRAME_LIMIT}, and {@code DUNGEON_PLAY_REDUCE_EFFECTS=1} turns on reduced effects. Both
+   * Sets the game's settings once at start: a game on a virtual display is capped at {@link
+   * #VIRTUAL_FRAME_LIMIT}, and {@code DUNGEON_PLAY_REDUCE_EFFECTS=1} turns on reduced effects. Both
    * go through the game's own settings, so its settings menu shows them and can change them back.
    */
   @SuppressWarnings("unchecked")
   private static void applySettings() {
     settingsApplied = true;
-    if (SOFTWARE_GL) {
+    if (VIRTUAL_DISPLAY) {
       SettingValue<Integer> limit = (SettingValue<Integer>) ClientSettings.getSetting("settings.frame_limit");
-      if (limit != null) limit.value(SOFTWARE_FRAME_LIMIT);
-      else Gdx.graphics.setForegroundFPS(SOFTWARE_FRAME_LIMIT);
+      if (limit != null) limit.value(VIRTUAL_FRAME_LIMIT);
+      else Gdx.graphics.setForegroundFPS(VIRTUAL_FRAME_LIMIT);
     }
     if ("1".equals(System.getenv("DUNGEON_PLAY_REDUCE_EFFECTS"))) {
       SettingValue<Boolean> reduce = (SettingValue<Boolean>) ClientSettings.getSetting("settings.reduce_effects");
@@ -1073,11 +1074,11 @@ public final class Hook {
 
   // ---- render gate (game process)
 
-  // Under software GL the scene costs ~100 ms per frame, so a rendered game stutters and may fall
-  // behind its tick rate. Unless something looks (shot, look, record), the gate unsets DrawSystem's
+  // Nobody sees a virtual display, and under software GL its scene costs ~100 ms per frame, so a
+  // rendered game stutters and may fall behind its tick rate. Unless something looks (shot, look, record), the gate unsets DrawSystem's
   // stable width between DrawSystem.execute and DrawSystem.render, so render skips the scene; the HUD
   // stage still draws, and animations keep updating.
-  private static volatile boolean sceneOn = !SOFTWARE_GL;
+  private static volatile boolean sceneOn = !VIRTUAL_DISPLAY;
   private static Field stableWidth;
   // DrawSystem advances its shader clock only when it renders; the gate keeps it running.
   private static Field secondsElapsed;
