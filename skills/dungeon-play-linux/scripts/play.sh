@@ -64,11 +64,16 @@ else JDK="$(dirname "$(dirname "$(readlink -f "$(command -v javac || echo javac)
 # Exported, because the commands `mp` and `stop` run on further displays inherit that DISPLAY.
 export DUNGEON_PLAY_USER_DISPLAY="${DUNGEON_PLAY_USER_DISPLAY-${DISPLAY:-}}"
 USER_DISPLAY="$DUNGEON_PLAY_USER_DISPLAY"
+# The user's own X authority file likewise; XAUTHORITY below is the game's.
+export DUNGEON_PLAY_USER_XAUTHORITY="${DUNGEON_PLAY_USER_XAUTHORITY-${XAUTHORITY:-}}"
+USER_XAUTHORITY="${DUNGEON_PLAY_USER_XAUTHORITY:-$HOME/.Xauthority}"
 # Points every per-display variable at display :$1.
 use_display() {
   DISP=":$1"; STATE="/tmp/dungeon-play/$DISP"
   # A desktop game's window is on the user's display; the number only names the game.
-  if [[ -e "$STATE/desktop" ]]; then DESKTOP=1; export DISPLAY="$USER_DISPLAY"; else DESKTOP=""; export DISPLAY="$DISP"; fi
+  # A virtual display lets in only who holds its cookie, which sits in the game's state.
+  if [[ -e "$STATE/desktop" ]]; then DESKTOP=1; export DISPLAY="$USER_DISPLAY" XAUTHORITY="$USER_XAUTHORITY"
+  else DESKTOP=""; export DISPLAY="$DISP" XAUTHORITY="$STATE/xauth"; fi
   SIZE="$(cat "$STATE/size" 2>/dev/null || echo "${DUNGEON_PLAY_SIZE:-1280x750}")"
   PORT="${DUNGEON_PLAY_PORT:-$((50000 + $1))}"
 }
@@ -107,14 +112,24 @@ start_weston() {
   end_process weston; rm -f "$STATE/weston.pid"
   return 1
 }
-# Ends the display process whose pid file is $1 and waits for it; the name check covers a pid that
-# has gone to another process since.
+# Ends the display process whose pid file is $1 and waits for it. A display process carries a path
+# in this game's state in its arguments or environment; a pid that has gone to another process does not.
 end_process() {
   local pid; pid="$(cat "$STATE/$1.pid" 2>/dev/null)" || return 0
-  grep -qsaE "Xvfb|Xwayland|weston" "/proc/$pid/cmdline" || return 0
+  grep -qsaF "$STATE/x" "/proc/$pid/cmdline" "/proc/$pid/environ" || return 0
   kill "$pid" 2>/dev/null || true
   for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done
   kill -9 "$pid" 2>/dev/null || true
+  for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done
+}
+# Waits until the X server just started answers; fails when it ends or stays silent for 5 s.
+x_up() {
+  for _ in $(seq 50); do
+    xdotool getdisplaygeometry >/dev/null 2>&1 && return 0
+    alive xserver || return 1
+    sleep 0.1
+  done
+  return 1
 }
 alive() { [[ -f "$STATE/$1.pid" ]] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
 win() { [[ -f "$STATE/window" ]] || die "no game window on $DISP (run: dungeon-play start <task>)"; cat "$STATE/window"; }
@@ -296,17 +311,18 @@ launch() {  # launch <window|server> <task> [gradle args]
     export DUNGEON_PLAY_RENDER=always
   else
     # Only who holds the cookie reaches the display: an open one would let every local user watch,
-    # type, and draw on the GPU through it. The cookie sits in the user's X authority file, which the
-    # game and every tool here read by themselves.
-    xauth -q add "$DISP" . "$(mcookie)"; xauth -q extract "$STATE/xauth" "$DISP"
+    # type, and draw on the GPU through it. The cookie goes in through a pipe, which no process list shows.
+    echo "add $DISP . $(mcookie)" | xauth -q -f "$STATE/xauth" source -
     if gpu && start_weston; then
-      XDG_RUNTIME_DIR="$STATE/xdg" WAYLAND_DISPLAY=wl setsid Xwayland "$DISP" -auth "$STATE/xauth" -noreset -nolisten tcp >"$STATE/xserver.log" 2>&1 &
-    else
-      setsid Xvfb "$DISP" -screen 0 "${SIZE}x24" -auth "$STATE/xauth" -nolisten tcp >"$STATE/xserver.log" 2>&1 &
+      XDG_RUNTIME_DIR="$STATE/xdg" WAYLAND_DISPLAY=wl setsid Xwayland "$DISP" -auth "$STATE/xauth" -noreset -nolisten tcp >"$STATE/xwayland.log" 2>&1 &
+      echo $! >"$STATE/xserver.pid"
+      x_up || { end_process xserver; end_process weston; rm -f "$STATE/xserver.pid" "$STATE/weston.pid"; }
     fi
-    echo $! >"$STATE/xserver.pid"
-    for _ in $(seq 50); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; alive xserver || break; sleep 0.1; done
-    xdotool getdisplaygeometry >/dev/null 2>&1 || die "the display $DISP did not start; log: $STATE.last/xserver.log"
+    if ! alive xserver; then
+      setsid Xvfb "$DISP" -screen 0 "${SIZE}x24" -auth "$STATE/xauth" -nolisten tcp >"$STATE/xserver.log" 2>&1 &
+      echo $! >"$STATE/xserver.pid"
+      x_up || die "the display $DISP did not start; log: $STATE.last/xserver.log"
+    fi
   fi
   # The game opens no audio device, so nobody hears it; DUNGEON_PLAY_SOUND=1 plays it aloud.
   [[ "${DUNGEON_PLAY_SOUND:-}" == 1 ]] || export ALSOFT_DRIVERS=null
@@ -498,8 +514,11 @@ case "$cmd" in
       command -v ffplay >/dev/null || die "view needs ffplay"
       if view_pid >/dev/null; then echo "view on $DISP is already open"; exit 0; fi
       render on
+      # The window opens on the user's display and grabs the game's: it needs the cookies of both.
+      xauth -q -f "$STATE/view.xauth" merge "$STATE/xauth" 2>/dev/null
+      xauth -q -f "$STATE/view.xauth" merge "$USER_XAUTHORITY" 2>/dev/null || true
       # The window plays a live grab of the display in a session of its own; closing it ends the view.
-      DUNGEON_PLAY_DISPLAY="$DISP" DISPLAY="$USER_DISPLAY" setsid bash -c \
+      DUNGEON_PLAY_DISPLAY="$DISP" DISPLAY="$USER_DISPLAY" XAUTHORITY="$STATE/view.xauth" setsid bash -c \
         '"$@"; DUNGEON_PLAY_VIEW=$$ exec "$0" --force view off' "$(readlink -f "$0")" \
         ffplay -loglevel error -window_title "dungeon-play $DISP" -fflags nobuffer -flags low_delay \
         -f x11grab -draw_mouse 1 -framerate 30 -video_size "$SIZE" -i "$DISP" >"$STATE/view.log" 2>&1 &
@@ -607,7 +626,6 @@ case "$cmd" in
     sleep 1
     for p in $(owned); do kill -9 "$p" 2>/dev/null || true; done
     end_process xserver; end_process weston
-    [[ -n "$DESKTOP" ]] || xauth -q remove "$DISP" 2>/dev/null || true
     rm -rf "$STATE.last"; mv "$STATE" "$STATE.last"
     echo "stopped $DISP; log kept in $STATE.last/game.log" ;;
   *) sed -n "2,/^set -euo/p" "$0" | sed "\$d"; exit 1 ;;
