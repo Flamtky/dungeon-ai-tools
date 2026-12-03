@@ -81,6 +81,13 @@ DISP="${DUNGEON_PLAY_DISPLAY:-:100}"; use_display "${DISP#:}"
 NOISE='ALSA lib|^\s+at |^\s*\.\.\. [0-9]+ more|LWJGL|Unsafe|sun\.misc|Generated internal assets|NOTE: Picked up JDK_JAVA_OPTIONS|connection preamble|Failed connection handshake|^\[Controllers\]'
 
 die() { echo "$*" >&2; exit 1; }
+# The folder of every game's state. It holds the displays' cookies, so it must be this user's own:
+# in another user's folder that user could swap a game's state.
+state_root() {
+  mkdir -p /tmp/dungeon-play
+  [[ -O /tmp/dungeon-play ]] || die "/tmp/dungeon-play belongs to another user; remove it or have it removed"
+  chmod go-w /tmp/dungeon-play
+}
 # The checkout a command runs from: its Git root, else the directory itself.
 checkout() { git rev-parse --show-toplevel 2>/dev/null || pwd -P; }
 # Prints why display :$1 cannot take a new game, or nothing when it is free; checks port $2 if given.
@@ -122,10 +129,11 @@ end_process() {
   kill -9 "$pid" 2>/dev/null || true
   for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done
 }
-# Waits until the X server just started answers; fails when it ends or stays silent for 5 s.
+# Waits until the X server just started answers; fails when it ends, hangs or stays silent for 5 s.
 x_up() {
-  for _ in $(seq 50); do
-    xdotool getdisplaygeometry >/dev/null 2>&1 && return 0
+  local end=$((SECONDS + 5))
+  while ((SECONDS < end)); do
+    timeout 2 xdotool getdisplaygeometry >/dev/null 2>&1 && return 0
     alive xserver || return 1
     sleep 0.1
   done
@@ -247,7 +255,7 @@ render_off() {
 close_view() {
   local pid
   if pid="$(view_pid)"; then kill -- "-$pid" 2>/dev/null || true; fi
-  rm -f "$STATE/view.pid"
+  rm -f "$STATE/view.pid" "$STATE/view.xauth"
 }
 # Scene rendering for a capture, which marks itself so that no other command turns the scene off under it.
 capture_render() {
@@ -286,7 +294,7 @@ build_agent() {
 launch() {  # launch <window|server> <task> [gradle args]
   local mode="$1" task="${2:?gradle task, e.g. runBasicStarter}"; shift 2
   [[ -x ./gradlew ]] || die "run from the Dungeon checkout or worktree"
-  mkdir -p /tmp/dungeon-play
+  state_root
   # The lock is held for the whole start. A set DUNGEON_PLAY_PORT is a host's port, so it stays unchecked.
   local d="${DISP#:}" why own
   while :; do
@@ -540,7 +548,7 @@ case "$cmd" in
     base="${DISP#:}"
     # Without DUNGEON_PLAY_DISPLAY, take the first run of free displays from :100 on.
     if [[ -z "${DUNGEON_PLAY_DISPLAY:-}" ]]; then
-      mkdir -p /tmp/dungeon-play
+      state_root
       run_free() {
         local j own
         for j in $(seq 0 "$#"); do
