@@ -53,8 +53,9 @@ contain the linked files; agents read them from the main checkout.
   `~/.local/bin` on `PATH`.
 - `dungeon-play` on Linux: `Xvfb`, `xauth`, `mcookie`, `xdotool`, `ffmpeg`, the JDK Dungeon builds with, and
   `~/.local/bin` on `PATH`.
-  With `weston` and `Xwayland` installed and a GPU render node (`/dev/dri/renderD*`) the user may
-  open, games draw on the GPU instead of in software.
+  `start` prints what draws the game. Where it names the GPU on `Xvfb`, nothing more is needed.
+  Where it names software rendering, install `weston` and `Xwayland`: with a GPU render node
+  (`/dev/dri/renderD*`) the user may open, games then draw on the GPU.
   The live window of `dungeon-play view` needs a desktop and `ffplay`.
 - `dungeon-play` has no macOS driver; on a Mac, `install.sh` leaves it out.
 - `dungeon-pr-review` and `dungeon-dependabot`: an authenticated `gh`.
