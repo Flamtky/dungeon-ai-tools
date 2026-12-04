@@ -95,15 +95,21 @@ the audience's input, without game logic or a database. All five are active Grad
   Close and reopen the PR to run the pipeline again, but only once it is about to be merged:
   while a review is pending, wait for the approval first.
 
+## Worktrees
+
+- `AGENTS.md`, `AGENTS.local.md`, `wizard/AGENTS.md`, and the skill links in `.claude/skills`
+  and `.agents/skills` are local ignored links and are therefore absent from a new worktree.
+  When you create a worktree of this checkout, or start an agent or thread in one, link them
+  there first: run the install script with the worktree as the checkout. The script
+  (`install.sh`, on Windows `install.ps1`) lies two folders above the target of the `AGENTS.md`
+  link. When `AGENTS.local.md` exists, pass the folder two above its target as the overlay.
+  Keep the links ignored and uncommitted.
+
 ## Reviews
 
 - For PR reviews, first read the linked issue, its requirements and discussion, and the existing
   PR comments. Create a dedicated review worktree from the current PR head and leave the primary
   checkout untouched; do not stash, pull, or switch branches in it for the review.
-- `AGENTS.md`, `AGENTS.local.md`, `wizard/AGENTS.md`, and the skill links in `.claude/skills`
-  and `.agents/skills` are local ignored files and are therefore absent from a new worktree.
-  Copy them to the same relative locations in the review worktree before starting; keep them
-  ignored and uncommitted.
 - Security is a low product priority for this small game. Review it as a calculated risk: do not
   block on speculative hardening, but report concrete, plausible violations of a basic security
   floor, such as unauthorized file access, arbitrary code execution, credential exposure, or a
