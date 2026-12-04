@@ -3,7 +3,7 @@
 # runs with DUNGEON_PLAY_DESKTOP=1. Installed as `dungeon-play` on PATH.
 # One game per display. `start`, `server` and `mp` take the first free display from :100 on unless
 # DUNGEON_PLAY_DISPLAY is set and print it; every later command needs DUNGEON_PLAY_DISPLAY=<that display>.
-# The game's network port is 50000 + display number unless DUNGEON_PLAY_PORT is set on `start`.
+# The game's network port is 20000 + display number unless DUNGEON_PLAY_PORT is set on `start`.
 # A desktop game keeps such a display number as its name, though no virtual display stands behind it. Its
 # input goes into the game process, so it needs no focus and leaves the user's mouse alone; `key` then
 # takes libGDX key names (E, Escape, Enter, Space, Left, F4, L-Shift, Page_Up).
@@ -19,7 +19,7 @@
 #   stop                                close the game and every process it spawned (incl. hosted
 #                                       server and the clients `mp` started)
 # Look
-#   shot <file.png> [--crop x,y,w,h] [--zoom n]   screenshot (no cursor) + the text state
+#   shot <file.png> [--crop x,y,w,h] [--zoom n]   screenshot (no cursor); prints its path + the text state
 #   look <dir> <name:x,y,zoom>...       world without HUD from fixed cameras into <dir>/<name>.png: x,y = camera
 #                                       centre in tiles, zoom 0.35 close-up, about 1 one area, about 2 overview
 #   compare <before> <after> <out>      diff two directories of PNGs: changed pixels, side-by-side and marked images
@@ -36,10 +36,12 @@
 #                                       (virtual displays only)
 # Act (game coordinates are tiles, screen coordinates are window pixels = screenshot pixels)
 #   goto <x> <y> | goto #<id>           walk there along a path (real input); #id stops in interaction range
-#   interact #<id> | interact <x> <y>   interact with an entity or point; an out-of-range #id is an error
+#   interact #<id> | interact <x> <y>   interact with an entity or point; an out-of-range #id is an error;
+#                                       prints hero, inventory, dialogs, UI and new events
 #   skip [regex]                        Escape on the topmost dialog until none takes it (cutscene and
 #                                       script pages advance); stops at a choice, input or a page
-#                                       matching regex; prints the skipped page texts
+#                                       matching regex; prints the skipped page texts, the dialogs it
+#                                       closed and new events
 #   tp <x> <y> | tp #<id>               teleport the hero (server-side debug move)
 #   press <text>                        click the visible button/field/text containing <text>
 #   key <keysym> [hold-seconds]         press a key (default hold 0.08 s)
@@ -67,6 +69,10 @@ USER_DISPLAY="$DUNGEON_PLAY_USER_DISPLAY"
 # The user's own X authority file likewise; XAUTHORITY below is the game's.
 export DUNGEON_PLAY_USER_XAUTHORITY="${DUNGEON_PLAY_USER_XAUTHORITY-${XAUTHORITY:-}}"
 USER_XAUTHORITY="${DUNGEON_PLAY_USER_XAUTHORITY:-$HOME/.Xauthority}"
+# A display's port is this plus its number: below the range Linux takes source ports from (32768 and
+# up). In that range the host's probe for its starting server, a connect to the port, can get the port
+# itself as source and so connect to itself; the server then finds its port in use.
+PORT_BASE=20000
 # Points every per-display variable at display :$1.
 use_display() {
   DISP=":$1"; STATE="/tmp/dungeon-play/$DISP"
@@ -75,10 +81,13 @@ use_display() {
   if [[ -e "$STATE/desktop" ]]; then DESKTOP=1; export DISPLAY="$USER_DISPLAY" XAUTHORITY="$USER_XAUTHORITY"
   else DESKTOP=""; export DISPLAY="$DISP" XAUTHORITY="$STATE/xauth"; fi
   SIZE="$(cat "$STATE/size" 2>/dev/null || echo "${DUNGEON_PLAY_SIZE:-1280x750}")"
-  PORT="${DUNGEON_PLAY_PORT:-$((50000 + $1))}"
+  PORT="${DUNGEON_PLAY_PORT:-$((PORT_BASE + $1))}"
 }
 DISP="${DUNGEON_PLAY_DISPLAY:-:100}"; use_display "${DISP#:}"
 NOISE='ALSA lib|^\s+at |^\s*\.\.\. [0-9]+ more|LWJGL|Unsafe|sun\.misc|Generated internal assets|NOTE: Picked up JDK_JAVA_OPTIONS|connection preamble|Failed connection handshake|^\[Controllers\]'
+
+# Log lines of a host whose server will not come up: its main thread died, or the menu gave up on it.
+NO_SERVER='^Exception in thread "main"|Port [0-9]+ is in use; not starting a server|Failed to start server process|Server process exited before becoming reachable'
 
 die() { echo "$*" >&2; exit 1; }
 # The folder of every game's state. It holds the displays' cookies, so it must be this user's own and
@@ -97,7 +106,7 @@ taken() {
   # A desktop game holds its number without an X server: until `stop`, which moves its state away.
   if [[ -d "/tmp/dungeon-play/:$1" ]]; then echo "display :$1 is taken"
   elif [[ -n "$x" && -d "/proc/$x" ]] || [[ -z "$x" && -e "/tmp/.X11-unix/X$1" ]]; then echo "display :$1 is taken"
-  elif [[ -n "${2:-}" && -n "$(ss -Hltn "sport = :$2" 2>/dev/null)" ]]; then echo "port $2 of display :$1 is in use"; fi
+  elif [[ -n "${2:-}" && -n "$(ss -Hltun "sport = :$2" 2>/dev/null)" ]]; then echo "port $2 of display :$1 is in use"; fi
 }
 # Whether this user can draw on a GPU: a render node it may open, and the programs that put an X display on it.
 gpu() {
@@ -151,6 +160,7 @@ cleanlog() { grep -avE "$NOISE" "$STATE/game.log" 2>/dev/null || true; }
 # Fails loudly when the game died, instead of acting on a dead window.
 need_game() {
   alive game && return 0
+  [[ -d "$STATE" ]] || die "no game on $DISP (run: dungeon-play start <task>)$([[ ! -f "$STATE.last/game.log" ]] || echo "; the log of the last one: $STATE.last/game.log")"
   echo "game on $DISP is not running (crashed or closed). Last log lines:" >&2
   cleanlog | tail -15 >&2
   exit 1
@@ -162,8 +172,8 @@ chan_ok() { [[ -f "$1/pid" ]] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
 enc() { local p="${1// /|}"; echo "${p//=/?}"; }
 # Refuses a path that enc cannot carry: | and ? stand for other characters, a control character splits it.
 plain_path() { [[ "$1" != *[\|?[:cntrl:]]* ]] || die "a desktop game's file path must not contain |, ? or control characters: $1"; }
-# The absolute path of a file that may not exist yet; creates its directory.
-abs() { mkdir -p "$(dirname "$1")"; echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+# The absolute path of a file that may not exist yet; creates its directory, and fails when it cannot.
+abs() { local d; d="$(dirname "$1")"; mkdir -p "$d" && d="$(CDPATH= cd -- "$d" && pwd)" && echo "$d/$(basename "$1")"; }
 
 # req <channel-dir> <timeout-s> <command...>: one request to the in-game hook, prints the answer.
 req() {
@@ -213,7 +223,11 @@ print_state() {  # print_state [match]: full state, or only the interactables wh
   local args=""; [[ -n "$CTX_CAM" ]] && args="cam=$CTX_CAM"
   local chan; chan="$(auth_chan 2>/dev/null)" || { echo "(no server hook: players/interactables unknown)"; return 0; }
   req "$chan" 10 world $args "player=$CTX_PLAYER" ${1:+"match=$1"}
-  [[ -z "${1:-}" ]] || return 0
+  [[ -n "${1:-}" ]] || new_events
+}
+# Prints the events since the last look, at most 15.
+new_events() {
+  [[ -n "${CTX_AUTH:-}" ]] || load_ctx
   local seen new; seen="$(cat "$STATE/events.seen" 2>/dev/null || echo 0)"
   new="$(all_events | awk -v s="$seen" '$1 > s')"
   [[ -n "$new" ]] || return 0
@@ -299,7 +313,7 @@ launch() {  # launch <window|server> <task> [gradle args]
   local d="${DISP#:}" why own
   while :; do
     exec 9>"/tmp/dungeon-play/$d.lock"
-    own=""; [[ -n "${DUNGEON_PLAY_PORT:-}" ]] || own=$((50000 + d))
+    own=""; [[ -n "${DUNGEON_PLAY_PORT:-}" ]] || own=$((PORT_BASE + d))
     if flock -n 9; then why="$(taken "$d" "$own")"; else why="another dungeon-play start is running on :$d"; fi
     [[ -z "$why" ]] && break
     [[ -n "${DUNGEON_PLAY_DISPLAY:-}" ]] && die "$why; stop it or set DUNGEON_PLAY_DISPLAY to another display"
@@ -406,8 +420,9 @@ if [[ -n "$DESKTOP" ]]; then
       # Hook round trips = whole frames rendered after the last input (hover, tooltips).
       for _ in 1 2 3; do req "$STATE/game" 5 ping >/dev/null; done
       hook shot "$(enc "$out")" "${opts[@]}"
-      print_state; exit ;;
+      echo "$out"; print_state; exit ;;
     record)
+      need_game
       plain_path "${2:?file.mp4}"; out="$(abs "$2")"; plain_path "$out"
       hook record "${1:?seconds}" "$(enc "$out")"
       # The hook writes <file>.part and renames it once the video is complete.
@@ -446,7 +461,7 @@ case "$cmd" in
     echo "filled $xy" ;;
   shot)
     need_game
-    out="${1:?file.png}"; shift; crop=""; zoom=""
+    out="$(abs "${1:?file.png}")"; shift; crop=""; zoom=""
     while (($#)); do case "$1" in --crop) crop="$2"; shift 2 ;; --zoom) zoom="$2"; shift 2 ;; *) die "unknown option $1" ;; esac; done
     vf=""
     if [[ -n "$crop" ]]; then IFS=, read -r cx cy cw ch <<<"$crop"; vf="crop=$cw:$ch:$cx:$cy"; fi
@@ -455,6 +470,7 @@ case "$cmd" in
     capture_render
     if chan_ok "$STATE/game"; then for _ in 1 2 3; do req "$STATE/game" 5 ping >/dev/null; done; fi
     ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size "$SIZE" -i "$DISP" -frames:v 1 ${vf:+-vf "$vf"} "$out"
+    echo "$out"
     if chan_ok "$STATE/game"; then print_state; fi ;;
   look)
     need_game
@@ -494,11 +510,13 @@ case "$cmd" in
     if [[ -n "$DIST" ]] && awk -v d="$DIST" -v r="$RANGE" 'BEGIN { exit !(d + 0 > r + 0) }'; then
       die "error: $1 is out of range (distance $(printf %.1f "$DIST"), range $(printf %.1f "$RANGE")); run goto first"
     fi
-    req "$STATE/game" 10 interact "$X" "$Y" ;;
+    r="$(req "$STATE/game" 10 interact "$X" "$Y")"; echo "$r"; [[ "$r" != error* ]] || exit 1
+    new_events ;;
   menu)   need_game; req "$STATE/game" 10 menu ;;
   skip)
     need_game
-    req "$STATE/game" 130 skip "${1:-}" ;;
+    r="$(req "$STATE/game" 130 skip "${1:-}")"; echo "$r"; [[ "$r" != error* ]] || exit 1
+    new_events ;;
   tp)
     need_game
     resolve "$@"
@@ -510,9 +528,11 @@ case "$cmd" in
   god)  need_game; auth_req god "$([[ "${1:-on}" == off ]] && echo off || echo on)" ;;
   kill) need_game; auth_req kill "${1#\#}" ;;
   record)
+    need_game
+    out="$(abs "${2:?file.mp4}")"
     capture_render
     ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -framerate 30 -video_size "$SIZE" -i "$DISP" \
-      -t "$1" -pix_fmt yuv420p "$2" ;;
+      -t "${1:?seconds}" -pix_fmt yuv420p "$out" ;;
   view)
     if [[ "${1:-}" == off ]]; then
       # A closed window calls this; by then a newer view may own the display.
@@ -541,8 +561,9 @@ case "$cmd" in
       echo "view on $DISP opened; close it with: dungeon-play view off"
     fi ;;
   sheet)
-    ffmpeg -loglevel error -y -i "${1:?video}" -vf "fps=${3:-2},scale=320:-1,tile=4x3" -frames:v 1 "${2:?png}"
-    echo "$2" ;;
+    png="$(abs "${2:?png}")"
+    ffmpeg -loglevel error -y -i "${1:?video}" -vf "fps=${3:-2},scale=320:-1,tile=4x3" -frames:v 1 "$png"
+    echo "$png" ;;
   mp)
     task="${1:?gradle task}"; host="${2:?host player name, or - to keep the default}"; shift 2
     base="${DISP#:}"
@@ -552,7 +573,7 @@ case "$cmd" in
       run_free() {
         local j own
         for j in $(seq 0 "$#"); do
-          own=""; ((j == 0)) && [[ -z "${DUNGEON_PLAY_PORT:-}" ]] && own=$((50000 + base))
+          own=""; ((j == 0)) && [[ -z "${DUNGEON_PLAY_PORT:-}" ]] && own=$((PORT_BASE + base))
           flock -n "/tmp/dungeon-play/$((base + j)).lock" true && [[ -z "$(taken $((base + j)) "$own")" ]] || return 1
         done
       }
@@ -566,9 +587,14 @@ case "$cmd" in
     }
     # Walk the menu until the hero is in the game: decline tracking, fill in the name once its field
     # shows (- keeps the default), then confirm the name form and character selection, if any.
+    # The hosted server is a child of the host's game and writes to its log. No player gets in once
+    # an exception in its main thread ended it or the menu logged that it could not start it.
     enter() {
-      local n=120 filled=""
+      local n=120 filled="" x
       while ((n-- > 0)); do
+        if x="$(grep -aEm1 "$NO_SERVER" "$STATE/game.log")"; then
+          die "player on :$1 cannot get in, the hosted server failed: $x"$'\n'"last log lines of the host :$base:"$'\n'"$(on "$base" log 15)"
+        fi
         s="$(on "$1" state)"
         grep -q '^hero ' <<<"$s" && return 0
         if [[ "$decline" != - ]] && grep -qF "Button \"$decline\"" <<<"$s"; then on "$1" press "$decline" >/dev/null
@@ -576,7 +602,7 @@ case "$cmd" in
         elif grep -qF "Button \"$confirm\"" <<<"$s"; then on "$1" press "$confirm" >/dev/null; fi
         sleep 0.5
       done
-      die "player on :$1 did not reach the game within 60 s; last state:"$'\n'"$s"
+      die "player on :$1 did not reach the game within 60 s; last state:"$'\n'"$s"$'\n'"last log lines of :$1:"$'\n'"$(on "$1" log 15)"
     }
     # All games start at once; then host, then join one after another.
     pids=(); i=0; failed=0; out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
@@ -612,9 +638,9 @@ case "$cmd" in
       enter "$d" "$name"
     done
     trap 'rm -rf "$out"' EXIT
-    echo "host $(on "$base" state | sed -n 's/^hero \([^ ]*\).*/\1/p') on :$base, port $PORT"
-    i=0; for name in "$@"; do i=$((i + 1)); echo "$name on :$((base + i))"; done
-    echo "use DUNGEON_PLAY_DISPLAY=:<display> per player; stop on :$base stops all" ;;
+    echo "host $(on "$base" state | sed -n 's/^hero \([^ ]*\).*/\1/p') on DUNGEON_PLAY_DISPLAY=:$base, port $PORT; $(renderer)"
+    i=0; for name in "$@"; do i=$((i + 1)); echo "$name on DUNGEON_PLAY_DISPLAY=:$((base + i)); $(use_display $((base + i)); renderer)"; done
+    echo "put a player's DUNGEON_PLAY_DISPLAY=... from its line in front of every later command for it; stop on :$base stops all" ;;
   stop)
     [[ -d "$STATE" ]] || die "nothing running on $DISP"
     if [[ -f "$STATE/peers" ]]; then

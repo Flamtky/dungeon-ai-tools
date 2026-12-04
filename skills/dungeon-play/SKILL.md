@@ -14,7 +14,7 @@ Games started this way carry an in-game hook, loaded from this skill folder at l
 ## 1. Start
 
 ```powershell
-dungeon-play mp runSoulweaver -                # through the main menu to the hero (host, tracking declined, name, character); also for one player
+dungeon-play mp runSoulweaver -                # through the main menu to the hero (host, tracking declined, name, character); also for one player; an intro may still be open, so run `skip` next
 dungeon-play mp runGameOfGames - Bob           # multiplayer: host (default name), Bob joins; more names, more joiners
 dungeon-play start runMushRoom                 # the game as it launches (menu or level); any :game:run* task from game/build.gradle
 ```
@@ -29,14 +29,14 @@ dungeon-play 1 find saphir              # every interactable whose name, or ches
 dungeon-play 1 press "Host Game"        # click a button by its text; waits until it is visible and enabled
 dungeon-play 1 fill Alice Bob           # replace a text field's content ('' = first field)
 dungeon-play 1 goto 17                  # walk with real input until in interaction range of #17
-dungeon-play 1 interact 17              # interact; prints the state afterwards
-dungeon-play 1 skip                     # Escape through intros and story dialogs; prints every page text; stops at a choice or input
-dungeon-play 1 shot C:\tmp\play\01.png  # screenshot + state; --crop x,y,w,h --zoom 3 for small sprites
+dungeon-play 1 interact 17              # interact; prints hero, inventory, dialogs, UI and new events
+dungeon-play 1 skip                     # Escape through intros and story dialogs, closes an inventory or chest; prints every page text, what it closed and new events; stops at a choice or input
+dungeon-play 1 shot C:\tmp\play\01.png  # screenshot, prints its path + state; --crop x,y,w,h --zoom 3 for small sprites
 dungeon-play 1 look C:\tmp\play\cap start:14,12,0.7 cellar:106,48,2   # world without HUD from fixed cameras, one <name>.png per shot
 ```
 
-Act on what the state shows, never on timing: `goto` and `interact` replace timed key holds and cursor aiming, and `wait '<regex>'` blocks until an event since the last action or a log line matches. Events read `level loaded`, `dialog opened|closed <TYPE> ["title"]`, `inventory <player>: <slots>`, `removed|appeared #<id> <name>`, `hp #<id> <name> <old> -> <new>`, `player joined|left <name>`, `sound <name>` (every sound the game plays; the game is muted, so this is the proof of a sound); menus have none, so check them with `state`.
-- **Skip what is not under test.** `skip` advances cutscenes and dialog pages through the player's Escape until no dialog is left, and stops before a dialog that would close with an answer (Yes/No, input, pause menu); `skip '<regex>'` also stops at the first page matching it. The printed page texts keep story hints readable, and they are complete: `state` and `interact` cut a dialog text after 300 characters. `goto` and `interact` refuse while a dialog blocks the hero and name it; `interact` also refuses an out-of-range id.
+Act on what the state shows, never on timing: `goto` and `interact` replace timed key holds and cursor aiming, and `wait '<regex>'` blocks until an event since the last action or a log line matches. Events read `level loaded`, `dialog opened|closed <TYPE> ["title"]`, `inventory <player>: <slots>`, `removed|appeared #<id> <name>`, `hp #<id> <name> <old> -> <new>`, `player joined|left <name>`, `sound <name>` (every sound the game plays; the game is muted, so this is the proof of a sound); menus have none, so check them with `state`. `state`, `shot`, `interact` and `skip` print the events new since the last of them; `events [n]` prints the last n again.
+- **Skip what is not under test.** `skip` advances cutscenes and dialog pages through the player's Escape until no dialog is left, and stops before a dialog that would close with an answer (Yes/No, input); it closes an open pause menu, which resumes the game; `skip '<regex>'` also stops at the first page matching it. The printed page texts keep story hints readable and run to 600 characters a page; `state` and `interact` cut a dialog text after 300. `goto` and `interact` refuse while a dialog blocks the hero and name it; `interact` also refuses an out-of-range id.
 - **See a room or area** with `look`: `x`/`y` are the camera centre in tiles, zoom `0.35` is the game's close-up, about `1` one area, about `2` an overview. The hero stays where it is, and the view needs a loaded level. Take coordinates from the level file or `state`.
 - **`E` aims at the mouse cursor**, not the hero's facing direction; `mouse <x> <y>` places the game's cursor.
 - **Raw input when the input itself is under test.** Use `key`, `click`, `mouse`, `drag`, `scroll` and `type`, then check the effect with `state`, `events` or `shot`. Keys carry libGDX names: `E`, `Escape`, `Enter`, `Space`, `Left`, `F4`, `L-Shift`. A second argument holds the key for that many seconds: `key D 0.5` walks right (the hero moves on `W` `A` `S` `D`).
@@ -67,4 +67,4 @@ dungeon-play 1 stop                   # per instance; also ends the hosted serve
 git status --short
 ```
 
-`stop` keeps the log in `%LOCALAPPDATA%\Temp\dungeon-play\<instance>.last\`. A `java.exe` that remains is a shared Gradle daemon; leave it running. Restore every `.level` file the level editor rewrote: from your copy when it had changes before, with `git checkout -- <file>` when it was clean. Rooms may also leave save files in the working directory; check `git status`. Done when `stop` has run for every instance you started and `git status` shows only intended changes.
+`stop` ends every process of the game and keeps the log in `%LOCALAPPDATA%\Temp\dungeon-play\<instance>.last\`; `state` on that instance then answers `no game on instance 1`, which is the check that nothing of it is left. A `java.exe` that remains is a shared Gradle daemon; leave it running. Restore every `.level` file the level editor rewrote: from your copy when it had changes before, with `git checkout -- <file>` when it was clean. Rooms may also leave save files in the working directory; check `git status`. Done when `stop` has run for every instance you started and `git status` shows only intended changes.

@@ -727,8 +727,9 @@ public final class Hook {
 
   /**
    * Sends the player's close shortcut (Escape) to the topmost dialog until none takes it, and
-   * replies with every page text it passed. Cutscenes and scripted dialogs advance a page per
-   * request; a dialog that would close with an answer (more than one button, or a text field) stops
+   * replies with every page text it passed and the types of the dialogs it closed (an inventory
+   * closes without a page). Cutscenes and scripted dialogs advance a page per request; a dialog
+   * that would close with an answer (more than one button, or a text field) stops
    * the skip, as does a page matching {@code stopAt}.
    */
   private static final class Skip {
@@ -736,6 +737,8 @@ public final class Hook {
     private final java.util.regex.Pattern stopAt;
     private final long deadline = System.currentTimeMillis() + 120_000;
     private final List<String> pages = new ArrayList<>();
+    // Every dialog that was the topmost one, with its type.
+    private final Map<UIComponent, String> met = new java.util.IdentityHashMap<>();
     private String shown = "";
     private long changedAt = System.currentTimeMillis();
     private long pageAt = changedAt;
@@ -767,6 +770,7 @@ public final class Hook {
       List<Widget> ws = new ArrayList<>();
       if (ui.dialog().getStage() != null) collect(ui.dialog().getStage(), ui.dialog(), ws);
       String type = String.valueOf(ui.dialogContext().dialogType());
+      met.put(ui, type);
       String text = String.join(" ", ws.stream().filter(w -> w.type().equals("Text")).map(Widget::text).toList());
       if (!(type + text).equals(shown)) {
         shown = type + text;
@@ -812,7 +816,20 @@ public final class Hook {
     }
 
     private void finish(String why) {
-      StringBuilder o = new StringBuilder(pages.size() + " page(s) seen; " + why + "\n");
+      // A dialog the game only hides (HUD suppression) is still open.
+      Set<UIComponent> open =
+          Game.entities(Set.of(UIComponent.class))
+              .map(e -> e.fetch(UIComponent.class).orElseThrow())
+              .collect(java.util.stream.Collectors.toSet());
+      String closed =
+          met.entrySet().stream()
+              .filter(e -> !open.contains(e.getKey()))
+              .map(Map.Entry::getValue)
+              .distinct()
+              .sorted()
+              .collect(java.util.stream.Collectors.joining(", "));
+      StringBuilder o =
+          new StringBuilder(pages.size() + " page(s) seen" + (closed.isEmpty() ? "" : ", closed " + closed) + "; " + why + "\n");
       for (String p : pages) o.append("  ").append(p.length() > 600 ? p.substring(0, 600) + "..." : p).append('\n');
       reply(id, o + view());
     }

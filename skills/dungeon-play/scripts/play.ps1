@@ -14,7 +14,7 @@
 #   stop                                close the game and every process it spawned (incl. hosted
 #                                       server and the clients `mp` started)
 # Look
-#   shot <file.png> [--crop x,y,w,h] [--zoom n]   screenshot of the game's own frame + the text state
+#   shot <file.png> [--crop x,y,w,h] [--zoom n]   screenshot of the game's own frame; prints its path + the text state
 #   look <dir> <name:x,y,zoom>...       world without HUD from fixed cameras into <dir>\<name>.png: x,y = camera
 #                                       centre in tiles, zoom 0.35 close-up, about 1 one area, about 2 overview
 #   compare <before> <after> <out>      diff two directories of PNGs: changed pixels, side-by-side and marked images
@@ -29,10 +29,12 @@
 #   sheet <file.mp4> <file.png> [fps]   contact sheet of a video; waits for a recording still running
 # Act (game coordinates are tiles, screen coordinates are window pixels = screenshot pixels)
 #   goto <x> <y> | goto <id>            walk there along a path (real input); an id stops in interaction range
-#   interact <id> | interact <x> <y>    interact with an entity or point; an out-of-range id is an error
+#   interact <id> | interact <x> <y>    interact with an entity or point; an out-of-range id is an error;
+#                                       prints hero, inventory, dialogs, UI and new events
 #   skip [regex]                        Escape on the topmost dialog until none takes it (cutscene and
 #                                       script pages advance); stops at a choice, input or a page
-#                                       matching regex; prints the skipped page texts
+#                                       matching regex; prints the skipped page texts, the dialogs it
+#                                       closed and new events
 #   tp <x> <y> | tp <id>                teleport the hero (server-side debug move)
 #   press <text>                        click the visible button/field/text containing <text>
 #   key <name> [hold-seconds]           press a key (E, Escape, Enter, Space, Left, F4, L-Shift; default hold 0.08 s)
@@ -51,6 +53,8 @@ $ErrorActionPreference = 'Stop'
 $Skill = Split-Path -Parent $PSScriptRoot
 $Root = Join-Path $env:LOCALAPPDATA 'Temp\dungeon-play'
 $Noise = '^\s+at |^\s*\.\.\. [0-9]+ more|LWJGL|Unsafe|sun\.misc|^WARNING: |^Note: |Generated internal assets|NOTE: Picked up JDK_JAVA_OPTIONS|connection preamble|Failed connection handshake|^\[Controllers\]'
+# Log lines of a host whose server will not come up: its main thread died, or the menu gave up on it.
+$NoServer = '^Exception in thread "main"|Port [0-9]+ is in use; not starting a server|Failed to start server process|Server process exited before becoming reachable'
 $Ctx = $null
 
 # PowerShell turns a,b,c into an array and digits into numbers; the commands take plain strings.
@@ -92,7 +96,9 @@ function Get-CleanLog { if (Test-Path "$State\game.log") { Get-Content "$State\g
 # Fails loudly when the game died, instead of acting on a dead window.
 function Assert-Game {
   if (Test-Alive) { return }
-  if (-not (Test-Path $State)) { Fail "no game on instance $Id (run: dungeon-play start <task>)" }
+  if (-not (Test-Path $State)) {
+    Fail "no game on instance $Id (run: dungeon-play start <task>)$(if (Test-Path "$State.last\game.log") { "; the log of the last one: $State.last\game.log" })"
+  }
   Fail ("game on instance $Id is not running (crashed or closed). Last log lines:`n" + ((Get-CleanLog | Select-Object -Last 15) -join "`n"))
 }
 
@@ -169,7 +175,11 @@ function Show-State([string]$Match) {
   try { $chan = Get-AuthChannel } catch { '(no server hook: players/interactables unknown)'; return }
   $world = Req $chan 10 ("world" + $(if ($Ctx.Cam) { " cam=$($Ctx.Cam)" }) + " player=$($Ctx.Player)" + $(if ($Match) { " match=$Match" }))
   if ($world) { $world }
-  if ($Match) { return }
+  if (-not $Match) { Show-NewEvent }
+}
+
+# The events since the last look, at most 15; $Ctx is this instance's.
+function Show-NewEvent {
   $seen = if (Test-Path "$State\events.seen") { [long](Get-Content "$State\events.seen") } else { 0 }
   $new = @(Get-Event | Where-Object { $_.Time -gt $seen })
   if (-not $new.Count) { return }
@@ -356,10 +366,16 @@ function On([int]$n) {
 
 # Walks the menu of instance $n until its hero is in the game: decline tracking, fill in the name
 # once its field shows (- keeps the default), then confirm the name form and character selection.
+# The hosted server is a child of the host's game and writes to its log. No player gets in once
+# an exception in its main thread ended it or the menu logged that it could not start it.
 function Enter-Game([int]$n, [string]$Name, $Labels) {
   $filled = $false
   $s = ''
   for ($k = 0; $k -lt 120; $k++) {
+    $failed = Get-Content "$State\game.log" | Where-Object { $_ -cmatch $NoServer } | Select-Object -First 1
+    if ($failed) {
+      Fail "player on instance $n cannot get in, the hosted server failed: $failed`nlast log lines of the host, instance ${Id}:`n$((Get-CleanLog | Select-Object -Last 15) -join "`n")"
+    }
     $s = (On $n state) -join "`n"
     if ($s -match '(?m)^hero ') { return }
     if ($Labels['decline'] -ne '-' -and $s.Contains("Button `"$($Labels['decline'])`"")) { On $n press $Labels['decline'] | Out-Null }
@@ -367,7 +383,7 @@ function Enter-Game([int]$n, [string]$Name, $Labels) {
     elseif ($s.Contains("Button `"$($Labels['confirm'])`"")) { On $n press $Labels['confirm'] | Out-Null }
     Start-Sleep -Milliseconds 500
   }
-  Fail "player on instance $n did not reach the game within 60 s; last state:`n$s"
+  Fail "player on instance $n did not reach the game within 60 s; last state:`n$s`nlast log lines of instance ${n}:`n$((On $n log 15) -join "`n")"
 }
 
 function Start-Multiplayer([string[]]$a) {
@@ -493,6 +509,7 @@ function Invoke-Play([string]$Command, [string[]]$a) {
       # Hook round trips = whole frames rendered after the last input (hover, tooltips).
       1..3 | ForEach-Object { Game 'ping' | Out-Null }
       Game "shot $(Enc $out)$options" | Out-Null
+      $out
       Show-State
     }
     'look' {
@@ -538,9 +555,10 @@ function Invoke-Play([string]$Command, [string[]]$a) {
         Fail ('error: {0} is out of range (distance {1:F1}, range {2:F1}); run goto first' -f $a[0], [double]$t.Dist, [double]$t.Range)
       }
       Game "interact $($t.X) $($t.Y)"
+      Show-NewEvent
     }
     'menu' { Assert-Game; Game 'menu' }
-    'skip' { Assert-Game; Game "skip $(if ($a.Count) { $a[0] })" 130 }
+    'skip' { Assert-Game; Game "skip $(if ($a.Count) { $a[0] })" 130; Get-Ctx; Show-NewEvent }
     'tp' { Assert-Game; $t = Resolve-Target $a; Req-Auth "tp $($t.X) $($t.Y)" }
     'give' { Assert-Game; Req-Auth "give $(& $arg 0 'item id or name part') $(if ($a.Count -gt 1) { $a[1] } else { 1 })" }
     'hp' { Assert-Game; Req-Auth "hp $(& $arg 0 'hit points')$(if ($a.Count -gt 1) { ' ' + $a[1].TrimStart('#') })" }
@@ -556,6 +574,7 @@ function Invoke-Play([string]$Command, [string[]]$a) {
       $video = Get-FullPath (& $arg 0 'video')
       $png = Get-FullPath (& $arg 1 'png')
       for ($k = 0; $k -lt 480 -and (Test-Path -LiteralPath "$video.part"); $k++) { Start-Sleep -Milliseconds 250 }
+      New-Item -ItemType Directory -Force (Split-Path -Parent $png) | Out-Null
       & ffmpeg -loglevel error -y -i $video -vf "fps=$(if ($a.Count -gt 2) { $a[2] } else { 2 }),scale=320:-1,tile=4x3" -frames:v 1 $png
       if ($LASTEXITCODE) { Fail "ffmpeg could not read $video" }
       $png
