@@ -3,12 +3,14 @@
 # `git pull` in this repository updates them in place. Run it again after new files appear.
 #
 #   ./install.ps1 -Dungeon D:\Repos\Dungeon
-#   ./install.ps1 -Dungeon D:\Repos\Dungeon -Skills dungeon-play -SkillDirs ~\.claude\skills, ~\.agents\skills
+#   ./install.ps1 -Dungeon D:\Repos\Dungeon -Skills ready-check -SkillDirs ~\.claude\skills, ~\.agents\skills
 #   ./install.ps1 -Dungeon D:\Repos\Dungeon -Overlay D:\Repos\my-dungeon-tools
 #
 # dungeon/ mirrors the checkout: every file is linked at the same relative path and added to the
-# checkout's .git/info/exclude. Every folder in skills/ is linked into each skill folder; a
-# *-linux folder is the Linux variant of the skill without the suffix and is skipped here.
+# checkout's .git/info/exclude. A dungeon-* folder in skills/ is linked into the checkout's
+# .claude/skills and .agents/skills, so agents see it only while working there; every other
+# folder is linked into each skill folder. A *-linux folder is the Linux variant of the skill
+# without the suffix and is skipped here.
 # An overlay is a private folder with the same layout. Its dungeon/ files are linked like the
 # shared ones, its files under skills/<shared skill>/ are linked into that skill, and its other
 # skill folders are linked as skills of their own.
@@ -61,21 +63,38 @@ function Set-Link([string] $Path, [string] $Target) {
     Write-Host "$Path -> $Target"
 }
 
+# Keeps $Rel, a path relative to the Dungeon checkout, out of git there.
+function Add-Exclude([string] $Rel) {
+    git -C $Dungeon check-ignore -q -- $Rel
+    if ($LASTEXITCODE -eq 0) { return }
+    $exclude = [IO.Path]::GetFullPath((git -C $Dungeon rev-parse --git-path info/exclude), $Dungeon)
+    # Glob characters in the name are escaped; a pattern already listed is not added again.
+    $pattern = '/' + ($Rel -replace '([\[\]*?\\])', '\$1')
+    $text = (Test-Path -LiteralPath $exclude) ? [IO.File]::ReadAllText($exclude) : ''
+    if (($text -split "`r?`n") -contains $pattern) { return }
+    if ($text -and -not $text.EndsWith("`n")) { $text += "`n" }
+    [IO.File]::WriteAllText($exclude, "$text$pattern`n")
+}
+
 # Links every file below $Source into the Dungeon checkout and keeps it out of git there.
 function Add-DungeonFiles([string] $Source) {
     if (-not (Test-Path -LiteralPath $Source)) { return }
-    $exclude = [IO.Path]::GetFullPath((git -C $Dungeon rev-parse --git-path info/exclude), $Dungeon)
     foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File) {
         $rel = [IO.Path]::GetRelativePath($Source, $file.FullName) -replace '\\', '/'
         Set-Link (Join-Path $Dungeon $rel) $file.FullName
-        git -C $Dungeon check-ignore -q -- $rel
-        if ($LASTEXITCODE -eq 0) { continue }
-        # Glob characters in the name are escaped; a pattern already listed is not added again.
-        $pattern = '/' + ($rel -replace '([\[\]*?\\])', '\$1')
-        $text = (Test-Path -LiteralPath $exclude) ? [IO.File]::ReadAllText($exclude) : ''
-        if (($text -split "`r?`n") -contains $pattern) { continue }
-        if ($text -and -not $text.EndsWith("`n")) { $text += "`n" }
-        [IO.File]::WriteAllText($exclude, "$text$pattern`n")
+        Add-Exclude $rel
+    }
+}
+
+# Links a dungeon-* skill into the Dungeon checkout and any other skill into every skill folder.
+function Add-Skill([string] $Name, [string] $Target) {
+    if ($Name -like 'dungeon-*') {
+        foreach ($dir in '.claude/skills', '.agents/skills') {
+            Set-Link (Join-Path $Dungeon "$dir/$Name") $Target
+            Add-Exclude "$dir/$Name"
+        }
+    } else {
+        foreach ($dir in $SkillDirs) { Set-Link (Join-Path $dir $Name) $Target }
     }
 }
 
@@ -87,9 +106,7 @@ if ($Skills) {
 }
 
 Add-DungeonFiles (Join-Path $repo 'dungeon')
-foreach ($skill in $shared) {
-    foreach ($dir in $SkillDirs) { Set-Link (Join-Path $dir $skill.Name) $skill.FullName }
-}
+foreach ($skill in $shared) { Add-Skill $skill.Name $skill.FullName }
 
 if ($shared.Name -contains 'dungeon-play') {
     # The skill calls `dungeon-play`; this wrapper puts its driver on PATH.
@@ -122,7 +139,7 @@ if ($Overlay) {
                     Set-Link (Join-Path $sharedSkill ([IO.Path]::GetRelativePath($skill.FullName, $file.FullName))) $file.FullName
                 }
             } else {
-                foreach ($dir in $SkillDirs) { Set-Link (Join-Path $dir $skill.Name) $skill.FullName }
+                Add-Skill $skill.Name $skill.FullName
             }
         }
     }

@@ -11,11 +11,10 @@ places where the agents look for them, so `git pull` here is the whole update.
 | --- | --- | --- |
 | `dungeon/AGENTS.md` | Repository rules for agents | `<Dungeon>/AGENTS.md` |
 | `dungeon/wizard/AGENTS.md` | Rules for Wizard and Foundation-runtime work | `<Dungeon>/wizard/AGENTS.md` |
-| `dungeon/docs/agents/issue-tracker.md` | How agents read issues | `<Dungeon>/docs/agents/issue-tracker.md` |
-| `skills/dungeon-play` | Play the game in a background window on Windows: input, state as text, screenshots, video | skill folder |
-| `skills/dungeon-play-linux` | The same on Linux on a virtual display, out of sight and silent, with a live window on request; uses the in-game hook of `skills/dungeon-play` | skill folder, as `dungeon-play` |
-| `skills/dungeon-pr-review` | Review workflow for Dungeon pull requests | skill folder |
-| `skills/dungeon-dependabot` | Merge workflow for Dependabot pull requests, for maintainers | skill folder |
+| `skills/dungeon-play` | Play the game in a background window on Windows: input, state as text, screenshots, video | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
+| `skills/dungeon-play-linux` | The same on Linux on a virtual display, out of sight and silent, with a live window on request; uses the in-game hook of `skills/dungeon-play` | the same, as `dungeon-play` |
+| `skills/dungeon-pr-review` | Review workflow for Dungeon pull requests | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
+| `skills/dungeon-dependabot` | Merge workflow for Dependabot pull requests, for maintainers | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
 | `skills/ready-check` | Check a branch before its PR goes ready for review: local pipeline, change ledger, minimal-diff pass | skill folder |
 | `skills/ship` | Take an issue, bug, or feature to a merged PR on its own | skill folder |
 | `skills/babysit` | Keep a pull request moving until it merges | skill folder |
@@ -37,15 +36,17 @@ Clone this repository next to your Dungeon checkout and run the script for your 
 ./install.sh ~/repos/Dungeon
 ```
 
-- Skills go to `~/.claude/skills` by default. Name other or further folders with `-SkillDirs` /
-  `--skill-dirs`, for example `~/.agents/skills` for Codex.
+- The `dungeon-*` skills go into the checkout, to `.claude/skills` for Claude Code and
+  `.agents/skills` for Codex, so agents see them only while working there.
+- The other skills go to `~/.claude/skills` by default. Name other or further folders with
+  `-SkillDirs` / `--skill-dirs`, for example `~/.agents/skills` for Codex.
 - `-Skills` / `--skills` limits the installation to the skills you name.
 - The linked files are added to the checkout's `.git/info/exclude`.
 - Whatever already sits where a link belongs moves to `.backup/` in this repository.
 - On Windows the file links need Developer Mode or an elevated shell.
 
 Run the script again when a pull brings new files. A new Git worktree of Dungeon does not
-contain the linked files; agents read them from the main checkout.
+contain the linked files; run the script with the worktree's path to link them there.
 
 ## Requirements
 

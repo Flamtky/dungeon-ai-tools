@@ -3,12 +3,14 @@
 # `git pull` in this repository updates them in place. Run it again after new files appear.
 #
 #   ./install.sh ~/repos/Dungeon
-#   ./install.sh ~/repos/Dungeon --skills dungeon-play --skill-dirs ~/.claude/skills,~/.agents/skills
+#   ./install.sh ~/repos/Dungeon --skills ready-check --skill-dirs ~/.claude/skills,~/.agents/skills
 #   ./install.sh ~/repos/Dungeon --overlay ~/repos/my-dungeon-tools
 #
 # dungeon/ mirrors the checkout: every file is linked at the same relative path and added to the
-# checkout's .git/info/exclude. Every folder in skills/ is linked into each skill folder; a
-# *-linux folder replaces the skill without the suffix here.
+# checkout's .git/info/exclude. A dungeon-* folder in skills/ is linked into the checkout's
+# .claude/skills and .agents/skills, so agents see it only while working there; every other
+# folder is linked into each skill folder. A *-linux folder replaces the skill without the
+# suffix here.
 # An overlay is a private folder with the same layout. Its dungeon/ files are linked like the
 # shared ones, its files under skills/<shared skill>/ are linked into that skill, and its other
 # skill folders are linked as skills of their own.
@@ -55,10 +57,30 @@ link() {
   echo "$path -> $target"
 }
 
-# link_skill <name> <folder>: links the skill into every skill folder.
+# keep_out <path>: keeps <path>, relative to the Dungeon checkout, out of git there.
+keep_out() {
+  local rel="$1" exclude pattern
+  git -C "$dungeon" check-ignore -q -- "$rel" && return 0
+  exclude="$(cd "$dungeon" && realpath "$(git rev-parse --git-path info/exclude)")"
+  # Glob characters in the name are escaped; a pattern already listed is not added again.
+  pattern="/$(sed 's/[][*?\\]/\\&/g' <<<"$rel")"
+  grep -qxF -- "$pattern" "$exclude" 2>/dev/null && return 0
+  [[ ! -s "$exclude" || -z "$(tail -c1 "$exclude")" ]] || echo >>"$exclude"
+  echo "$pattern" >>"$exclude"
+}
+
+# link_skill <name> <folder>: links a dungeon-* skill into the Dungeon checkout and any other
+# skill into every skill folder.
 link_skill() {
   local dir
   local -a dirs
+  if [[ "$1" == dungeon-* ]]; then
+    for dir in .claude/skills .agents/skills; do
+      link "$dungeon/$dir/$1" "$2"
+      keep_out "$dir/$1"
+    done
+    return
+  fi
   IFS=, read -ra dirs <<<"$skill_dirs"
   for dir in "${dirs[@]}"; do link "${dir/#\~/$HOME}/$1" "$2"; done
 }
@@ -66,18 +88,12 @@ link_skill() {
 # dungeon_files <source>: links every file below <source> into the Dungeon checkout and keeps
 # it out of git there.
 dungeon_files() {
-  local source="$1" exclude file rel pattern
+  local source="$1" file rel
   [[ -d "$source" ]] || return 0
-  exclude="$(cd "$dungeon" && realpath "$(git rev-parse --git-path info/exclude)")"
   while IFS= read -r -d '' file; do
     rel="${file#"$source"/}"
     link "$dungeon/$rel" "$file"
-    git -C "$dungeon" check-ignore -q -- "$rel" && continue
-    # Glob characters in the name are escaped; a pattern already listed is not added again.
-    pattern="/$(sed 's/[][*?\\]/\\&/g' <<<"$rel")"
-    grep -qxF -- "$pattern" "$exclude" 2>/dev/null && continue
-    [[ ! -s "$exclude" || -z "$(tail -c1 "$exclude")" ]] || echo >>"$exclude"
-    echo "$pattern" >>"$exclude"
+    keep_out "$rel"
   done < <(find "$source" -type f -print0)
 }
 

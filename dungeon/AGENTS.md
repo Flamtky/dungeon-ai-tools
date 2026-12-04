@@ -74,6 +74,8 @@ the audience's input, without game logic or a database. All five are active Grad
 
 ## GitHub
 
+- Issues and specifications live in GitHub Issues. Read them and pull requests with `gh` and
+  `--repo Dungeon-CampusMinden/Dungeon`, so the checkout's other remotes cannot affect the lookup.
 - Never rename or delete a remote branch with an open PR merely to improve terminology. GitHub
   closes the PR when its head branch is renamed, and a native stack can retain the removed
   branch. Preserve the branch and PR; change only user-facing names. If branch replacement is
@@ -98,9 +100,10 @@ the audience's input, without game logic or a database. All five are active Grad
 - For PR reviews, first read the linked issue, its requirements and discussion, and the existing
   PR comments. Create a dedicated review worktree from the current PR head and leave the primary
   checkout untouched; do not stash, pull, or switch branches in it for the review.
-- `AGENTS.md`, `AGENTS.local.md`, and `wizard/AGENTS.md` are local ignored files and are
-  therefore absent from a new worktree. Copy them to the same relative locations in the review
-  worktree before starting; keep them ignored and uncommitted.
+- `AGENTS.md`, `AGENTS.local.md`, `wizard/AGENTS.md`, and the skill links in `.claude/skills`
+  and `.agents/skills` are local ignored files and are therefore absent from a new worktree.
+  Copy them to the same relative locations in the review worktree before starting; keep them
+  ignored and uncommitted.
 - Security is a low product priority for this small game. Review it as a calculated risk: do not
   block on speculative hardening, but report concrete, plausible violations of a basic security
   floor, such as unauthorized file access, arbitrary code execution, credential exposure, or a
