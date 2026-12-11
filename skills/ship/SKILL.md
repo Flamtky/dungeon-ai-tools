@@ -49,9 +49,9 @@ Done when each item has an observed result or sits on the test list with a reaso
 
 ## 6. Review
 
-Run a review by each reviewer, picked as in step 4 of `ready-check`. Check every finding against the code, fix the real ones, and have substantial fixes reviewed again.
+Run `council` on the change (without that skill: a review by each reviewer, picked as in step 4 of `ready-check`, with every finding checked against the code and substantial fixes reviewed again).
 
-Done when a round brings no new real finding. After three rounds, hand the open findings to the user.
+Done when every reviewer is satisfied. After three rounds, the open findings and unreviewed fixes go on the test list.
 
 ## 7. Ready check
 
@@ -83,7 +83,7 @@ Every decision goes into the update of its step: the options, your choice, the r
 
 After step 1, decide everything yourself, including design questions from reviews: take the option with the smallest diff that is easiest to reverse, and record it in the PR description and in the thread. Answer reviewers on the PR yourself. This replaces babysit's asking.
 
-If a reviewer has no quota, a sole one included, retry every 30 minutes with a one-off background command for up to five hours, the usual length of a limit window; an outage skips the retries. Then run the review with the remaining one alone or, with none left, a fresh subagent on a model you can still call; when no reviewer can run, say so in the thread and keep the PR in draft. In a `ship` run this replaces the quota rule in the user's instructions. Mention it only in the report in this thread, and leave it out of everything on GitHub.
+If a reviewer has no quota and its error names a reset at most five hours away, it rejoins at the first round that starts after the reset, waited for with a one-off background command; the other reviewers' rounds go on meanwhile, and a sole reviewer is waited for. A reset further away or none named, and an outage, drop the reviewer. With none left, a fresh subagent on a model you can still call reviews; when no reviewer can run, say so in the thread and keep the PR in draft. In a `ship` run this replaces council's rule for an unavailable member. Mention it only in the report in this thread, and leave it out of everything on GitHub.
 
 Wait for the user only when you cannot continue: signing fails, access is missing, or data without a backup would be lost. Name what you need.
 

@@ -21,7 +21,7 @@ git diff <base> pr-<N>
 
 ## 2. Start the second passes in the background
 
-Other reviewers check the PR alongside you, each independently; a listed reviewer on your own model runs too. Take the reviewers from the user's instructions: every reviewer they name for reviews, however many they list, each with its provider, model, and effort; where they name none, one model of another provider from the row for critical reviews in their model table. This step needs T3 Code and at least one reviewer; without either, skip it and say in the report that the review had one pass. Start every reviewer right away through the T3 MCP (`delegate_task`), not a CLI, and do your own pass (step 3) while they work:
+Other reviewers check the PR alongside you, each independently; a listed reviewer on your own model runs too. Take the reviewers from the user's instructions: every reviewer they name for reviews, however many they list, each with its provider, model, and effort; where they name none, one model of another provider from the row for reviews in their model table. This step needs T3 Code and at least one reviewer; without either, skip it and say in the report that the review had one pass. Start every reviewer right away through the T3 MCP (`delegate_task`), not a CLI, and do your own pass (step 3) while they work:
 
 ```json
 {
@@ -35,7 +35,7 @@ Other reviewers check the PR alongside you, each independently; a listed reviewe
 }
 ```
 
-`orchestrator_capabilities` names each provider's models and its effort option. Keep each returned `taskId`. Each completion wakes this thread, so end the turn instead of polling; read each result with `task_status`. When quota or an outage blocks a reviewer, or no provider here can start it, follow the quota rule in the user's instructions, else continue with the rest; when none finishes, say in the report that the review had one pass. Each further round starts every reviewer again, each with a new `clientRequestId`.
+`orchestrator_capabilities` names each provider's models and its effort option. Keep each returned `taskId`. Each completion wakes this thread, so end the turn instead of polling; read each result with `task_status`. When quota or an outage blocks a reviewer, or no provider here can start it, continue with the rest; when none finishes, say in the report that the review had one pass. Each further round starts every reviewer again, each with a new `clientRequestId`.
 
 The prompt contains: PR number, base SHA and `pr-<N>` ref with the `git diff` / `git show` commands, the PR intent from its description, each of the user's points with the request to judge it (agree/disagree, why, cleaner alternative in this codebase, and whether the code already existed at `<base>`), your own suspicions as a checklist, and the rules: no change to tracked files or to GitHub, only report findings verified in code or in the running game, each with file:line, concrete failure scenario, and severity; skip style nits; answer in German, concisely. The prompt also tells each reviewer that it may start the game at any time to check a finding (the paragraph "Check in the running game" in step 3, copied in).
 

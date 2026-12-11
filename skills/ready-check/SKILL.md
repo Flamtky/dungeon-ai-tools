@@ -1,6 +1,6 @@
 ---
 name: ready-check
-description: Validate a branch before its PR goes ready for review, with a change ledger that justifies every part of the diff and an independent minimal-diff pass. Use before creating a PR ready for review, before marking a draft ready, or when the user asks whether a diff is all necessary.
+description: Validate a branch before its PR goes ready for review, with a change ledger that justifies every part of the diff and an independent minimal-diff pass. Use before a PR goes ready for review where the user's or the project's instructions require it, or when the user asks whether a diff is all necessary.
 ---
 
 # Ready check
@@ -48,7 +48,7 @@ Delegate a read-only review to each reviewer through T3 `delegate_task`, the CLI
 
 > What can be removed or simplified while every requirement still holds? For each proposal, show the smaller alternative (exact deletion or code) and the lines saved. Contest any ledger verdict you disagree with.
 
-If quota or an outage blocks a reviewer, or no route here can start it, follow the quota rule in the user's instructions, or continue with the remaining ones where they have none; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `ship` run, follow its quota rule instead.
+If quota or an outage blocks a reviewer, or no route here can start it, continue with the remaining ones; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `ship` run, follow its quota rule instead.
 
 Check each proposal against the code yourself and mark it **accept** or **reject**, with a reason when you reject.
 
