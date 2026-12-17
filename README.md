@@ -13,6 +13,7 @@ places where the agents look for them, so `git pull` here is the whole update.
 | `dungeon/wizard/AGENTS.md` | Rules for Wizard and Foundation-runtime work | `<Dungeon>/wizard/AGENTS.md` |
 | `skills/dungeon-play` | Play the game in a background window on Windows: input, state as text, screenshots, video | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
 | `skills/dungeon-play-linux` | The same on Linux on a virtual display, out of sight and silent, with a live window on request; uses the in-game hook of `skills/dungeon-play` | the same, as `dungeon-play` |
+| `skills/dungeon-file-pr` | Write and update Dungeon PR titles and descriptions | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
 | `skills/dungeon-pr-review` | Review workflow for Dungeon pull requests | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
 | `skills/dungeon-dependabot` | Merge workflow for Dependabot pull requests, for maintainers | `<Dungeon>/.claude/skills`, `<Dungeon>/.agents/skills` |
 | `skills/ready-check` | Check the local pipeline and diff, then apply verified fixes and simplifications during PR preparation | skill folder |
@@ -60,7 +61,7 @@ contain the linked files; run the script with the worktree's path to link them t
   (`/dev/dri/renderD*`) the user may open, games then draw on the GPU.
   The live window of `dungeon-play view` needs a desktop and `ffplay`.
 - `dungeon-play` has no macOS driver; on a Mac, `install.sh` leaves it out.
-- `dungeon-pr-review` and `dungeon-dependabot`: an authenticated `gh`.
+- `dungeon-file-pr`, `dungeon-pr-review` and `dungeon-dependabot`: an authenticated `gh`.
 - `ready-check`, `full-send`, `babysit`, `gh-stack`: an authenticated `gh`, for `gh-stack` with the
   `gh stack` extension.
 
@@ -71,8 +72,8 @@ The skills name no models. They read them from your own agent instructions
 list), your model table, and the model for threads that `full-send` launches on another machine. Without reviewers,
 `ready-check` and `full-send` pick from what is installed (another provider's model, or a subagent of
 your own provider), and `dungeon-pr-review` takes another provider's model from the row for
-reviews; without that row, or without T3 Code, it skips its second passes. A listed
-reviewer that cannot start counts as blocked: the skills continue with the rest.
+reviews; without that row, or without T3 Code, it skips its second passes. Follow the selected review workflow's fallback rules.
+If a required review is still missing, keep the PR in draft.
 
 ## Private additions
 

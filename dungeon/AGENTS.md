@@ -58,7 +58,7 @@ the audience's input, without game logic or a database. All five are active Grad
   valid files.
 - For `wizard/spec-generator`, run `npm run fmt` and `npm run lint` there instead of Spotless, and keep
   the formatter output.
-- Do not list successful local Gradle tasks or tests in PR text or completion summaries unless
+- Do not list successful local Gradle tasks or tests in completion summaries unless
   the user asks for verification details. Always report failures or blockers.
 
 ## Assets
@@ -75,8 +75,8 @@ the audience's input, without game logic or a database. All five are active Grad
 ## GitHub
 
 - When preparing a PR, run `ready-check` and apply verified in-scope fixes and simplifications
-  automatically. Open or keep the PR as a draft until the checks pass and the user explicitly
-  approves marking it ready. A `full-send` run grants that approval. A normal PR request does
+  automatically. For new PRs and existing drafts, stay in draft until checks pass and the user
+  explicitly approves marking it ready. A `full-send` run grants that approval. A normal PR request does
   not. Once ready, hand off unless the user requested further work.
 
 - Issues and specifications live in GitHub Issues. Read them and pull requests with `gh` and
@@ -88,10 +88,8 @@ the audience's input, without game logic or a database. All five are active Grad
 - After changing native stack linkage, verify the remote state rather than trusting the local
   branch graph: remove only local tracking with `gh stack unstack --local`, import the stack
   again through `gh stack checkout <pr>`, then confirm `gh stack view` and every PR base.
-- Before drafting or editing a PR, read `CONTRIBUTING.md` and sample the user's recent comparable
-  PRs. Match their language, structure, and level of detail. Describe the resulting target state
-  established by the PR; include prior-state context only when it clarifies that outcome, and
-  omit non-changes or exclusions.
+- Use `dungeon-file-pr` for PR titles and descriptions, including edits. Skip `file-pr` and
+  `leaving-pr-comments` for this repository, its forks and worktrees.
 - Text on GitHub (PR descriptions, comments, reviews, commit messages) goes out under the user's
   account and reads as their own: no note that an AI or a model wrote, tested, or reviewed
   something, no remarks on agent tooling (quotas, model or tool outages), no `Co-Authored-By`

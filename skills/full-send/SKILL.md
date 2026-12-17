@@ -59,11 +59,17 @@ Run `ready-check` with automatic fixes and simplifications. Reuse the council re
 
 ## 8. Open the PR
 
-Fetch and compare the base. If it moved or a stacked parent merged, create a backup ref, rebase and repeat the affected checks and reviews on the updated diff before publishing. Open the PR in the repository's style, assign the user (`@me`), attach screenshots, and under T3 Code link it to the thread.
+Fetch and compare the base. If it moved or a stacked parent merged, create a backup ref, rebase and repeat the affected checks and reviews on the updated diff before publishing.
 
-If the test list has entries, leave the PR as a draft, provide a test build and the list, and wait. Feedback returns to step 4. Continue once the user confirms the outstanding tests, all blockers are resolved and required checks pass.
+Choose Draft if any tests, blockers or required checks remain. Otherwise choose Ready. Before pushing to an existing PR that must be a draft, convert it to draft and confirm the state. Stop if that fails. Push the verified commit and check the remote head matches it.
 
-Mark it ready, request exactly one reviewer (the named one, else the best fit from the history of the touched files, within the project's rules), and run `babysit`. More than one reviewer needs the user's word.
+Use `dungeon-file-pr` for Dungeon, including forks and worktrees, and `file-pr` elsewhere when available. Follow repository conventions if the relevant skill is unavailable. Open a new PR in the chosen state or update the existing PR text. Keep existing drafts in draft until the promotion checks below pass. Assign the user (`@me`), attach screenshots and link the PR to the thread in T3 Code.
+
+If the test list has entries, leave the PR as a draft, provide a test build and the list, and wait. Feedback returns to step 4.
+
+Before promoting any draft, verify the reviewed head and diff still match the PR, all outstanding manual tests are confirmed, all blockers are resolved and required checks pass. If the head or diff changed during the wait, repeat affected reviews and tests before promotion. Mark the draft ready once these conditions hold.
+
+Once ready, request exactly one reviewer (the named one, else the best fit from the history of the touched files, within the project's rules), and run `babysit`. More than one reviewer needs the user's word.
 
 After the merge, do the follow-ups from the order and, under T3 Code, unwatch the PR.
 

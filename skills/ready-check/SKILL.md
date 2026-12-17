@@ -5,7 +5,7 @@ description: Validate a branch before its PR goes ready for review, with a chang
 
 # Ready check
 
-Use automatic mode when preparing a PR under `full-send` or when the project or user authorizes applying fixes. Otherwise report proposals only. Approval to mark a PR ready is separate. For a question or read-only review, use existing results and local refs instead of running checks or fetching. Report gaps and proposals without applying changes or publishing.
+Use automatic mode when preparing a PR under `full-stop` or `full-send`, or when the project or user authorizes applying fixes. Otherwise report proposals only. Approval to mark a PR ready is separate. For a question or read-only review, use existing results and local refs instead of running checks or fetching. Report gaps and proposals without applying changes or publishing.
 
 ## 1. Confirm the pipeline is green
 
@@ -42,13 +42,11 @@ Done when every hunk belongs to exactly one unit: the units' line counts add up 
 
 ## 4. Minimal-diff pass
 
-Follow the user's review size and model rules. Reuse reviews of the same diff that already covered simplification. Request only the missing review work. If the user specifies no reviewers, look at what is installed (`codex --version`, `claude --version`, under T3 Code `orchestrator_capabilities`) and take one model of another provider; with your own provider alone, a fresh subagent on its strongest other model, or on your own model when it offers no other.
+Use the user's review policy. Use `council` when required, including for large or risky changes, skill changes and `full-send`. For small reviews, use `review-loop` when configured. Reuse reviews that already covered the same diff and request only missing work. Apply the selected workflow's provider and fallback rules. A `full-send` run uses its own quota rule.
 
-For any missing review, delegate a read-only pass to each selected reviewer through T3 `delegate_task`, the CLI (`codex exec`, `claude -p`), or your own subagent tool. Give each the base, the diff command, the requirements, and your ledger. Their one question:
+Only when the user has no review policy, choose a read-only reviewer from another provider or, if unavailable, a fresh subagent on the current provider. If any required review is missing after the workflow's fallback rules, report the gap and keep the PR in draft.
 
-> What can be removed or simplified while every requirement still holds? For each proposal, show the smaller alternative (exact deletion or code) and the lines saved. Contest any ledger verdict you disagree with.
-
-If quota or an outage blocks a reviewer, or no route here can start it, continue with the remaining ones; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `full-send` run, follow its quota rule instead.
+Give reviewers the base, diff command, requirements and ledger. Ask which changes can be removed or simplified without losing a requirement, what the smaller alternative is, and which ledger verdicts they dispute.
 
 Check each proposal against the code yourself and mark it **accept** or **reject**, with a reason when you reject.
 
@@ -68,4 +66,4 @@ Show the user:
 - the fixed lists from step 3
 - the models that reviewed, then the accepted cuts with lines saved; rejected proposals in one line each
 
-For a standalone review, stop after the report. When preparing a PR, follow the project's readiness rules. In a `full-send` run, return the results to that skill for publication. For a draft-only request, hand off the draft without asking to mark it ready. Otherwise, when explicit approval is still required, open or update the draft if publication is authorized. Ask for approval once all blockers are resolved. Before marking ready, verify the approved diff still matches the PR and the checks cover its current head. Never mark a PR ready with unresolved blockers or failing required checks.
+For a standalone review, stop after the report. When called by `full-stop` or `full-send`, return the verified head, check results, changes and blockers to that workflow. It owns publication and any Ready approval. Never mark a PR ready with unresolved blockers or failing required checks.
