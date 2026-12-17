@@ -1,17 +1,17 @@
 ---
-name: ship
+name: full-send
 description: Take an issue, bug, or feature from order to merged PR on its own, after one round of pinning down the order.
 disable-model-invocation: true
 ---
 
-# Ship
+# Full Send
 
 The user invokes this skill to get a change merged. After step 1, run to the merge alone; the only planned stop is the test list in step 8. Invoking it grants commit, push, PR, ready for review, one reviewer, babysitting, replies on the PR, rebasing, and the merge, for this order only.
 
 ## The order
 
 - **Goal**: issue, bug, feature, or spec.
-- **Location** (required): this machine or a linked one. If it is missing, ask before any other work. Without T3 Code another machine is out of reach: when the order names one, ask before any other work.
+- **Location**: use this machine unless the user names another. If the requested machine is unavailable, ask before proceeding.
 - **Optional**: reviewer, follow-ups after the merge.
 
 ## 1. Pin the order
@@ -21,8 +21,8 @@ Read the source. Find the main checkout with `git worktree list` and read its ag
 Write the requirements and an acceptance list. Each acceptance item names something observable, with a number where one exists (1080p, no scrollbar from the task area).
 
 - Unclear requirement: `grilling`, all questions in one round (without that skill, ask them yourself in one round).
-- More than one PR: write a local spec with the PR cut, agree it with the user, then ship the PRs in order.
-- Other machine: launch a thread there in its own worktree, on the model the user's instructions name for it (your own where they name none), without `delegatedFrom`. The brief starts with `/ship` (Codex: `$ship`), says that steps 1 and 2 are done (the launched worktree and its branch are step 2's) and the thread continues at step 3, and contains the order, the acceptance list, and the content of the plans it needs, since local paths do not exist there.
+- More than one PR: write a local spec with the PR cut, agree it with the user, then merge the PRs in order.
+- Other machine: launch a thread there in its own worktree, on the model the user's instructions name for it (your own where they name none), without `delegatedFrom`. The brief starts with `/full-send` (Codex: `$full-send`), says that steps 1 and 2 are done (the launched worktree and its branch are step 2's) and the thread continues at step 3, and contains the order, the acceptance list, and the content of the plans it needs, since local paths do not exist there.
 - Without T3 Code, a review does not wake this thread: say in this round that after step 8 the user resumes the thread once the reviewer has answered. On resume, read checks, reviews, and mergeability afresh and handle them as a `babysit` wake.
 
 Done when every requirement has an acceptance item and a way to check it, and every decision you can foresee is settled.
@@ -49,19 +49,19 @@ Done when each item has an observed result or sits on the test list with a reaso
 
 ## 6. Review
 
-Run `council` on the change (without that skill: a review by each reviewer, picked as in step 4 of `ready-check`, with every finding checked against the code and substantial fixes reviewed again).
+Include simplification in the review. Run `council` on the change (without that skill: a review by each reviewer, picked as in step 4 of `ready-check`, with every finding checked against the code and substantial fixes reviewed again).
 
-Done when every reviewer is satisfied. After three rounds, the open findings and unreviewed fixes go on the test list.
+Follow the council's stopping rules. Add unresolved findings and unreviewed fixes to the test list.
 
 ## 7. Ready check
 
-Run `ready-check`. Fix every bug it finds, apply the accepted cuts, and rerun the pipeline until it is green.
+Run `ready-check` with automatic fixes and simplifications. Reuse the council review for the same diff. Add unresolved blockers to the test list. Keep the PR in draft until all blockers are resolved and required checks pass.
 
 ## 8. Open the PR
 
-Fetch and compare the base. If it moved or a stacked parent merged, rebase with a backup ref first. Open the PR in the repository's style, assign the user (`@me`), attach screenshots, and under T3 Code link it to the thread.
+Fetch and compare the base. If it moved or a stacked parent merged, create a backup ref, rebase and repeat the affected checks and reviews on the updated diff before publishing. Open the PR in the repository's style, assign the user (`@me`), attach screenshots, and under T3 Code link it to the thread.
 
-If the test list has entries, leave the PR as a draft, provide a test build and the list, and wait. Feedback returns to step 4. The user's OK continues below.
+If the test list has entries, leave the PR as a draft, provide a test build and the list, and wait. Feedback returns to step 4. Continue once the user confirms the outstanding tests, all blockers are resolved and required checks pass.
 
 Mark it ready, request exactly one reviewer (the named one, else the best fit from the history of the touched files, within the project's rules), and run `babysit`. More than one reviewer needs the user's word.
 
@@ -83,7 +83,7 @@ Every decision goes into the update of its step: the options, your choice, the r
 
 After step 1, decide everything yourself, including design questions from reviews: take the option with the smallest diff that is easiest to reverse, and record it in the PR description and in the thread. Answer reviewers on the PR yourself. This replaces babysit's asking.
 
-If a reviewer has no quota and its error names a reset at most five hours away, it rejoins at the first round that starts after the reset, waited for with a one-off background command; the other reviewers' rounds go on meanwhile, and a sole reviewer is waited for. A reset further away or none named, and an outage, drop the reviewer. With none left, a fresh subagent on a model you can still call reviews; when no reviewer can run, say so in the thread and keep the PR in draft. In a `ship` run this replaces council's rule for an unavailable member. Mention it only in the report in this thread, and leave it out of everything on GitHub.
+If a reviewer has no quota and its error names a reset at most five hours away, it rejoins at the first round that starts after the reset, waited for with a one-off background command; the other reviewers' rounds go on meanwhile, and a sole reviewer is waited for. A reset further away or none named, and an outage, drop the reviewer. With none left, a fresh subagent on a model you can still call reviews; when no reviewer can run, say so in the thread and keep the PR in draft. In a `full-send` run this replaces council's rule for an unavailable member. Mention it only in the report in this thread, and leave it out of everything on GitHub.
 
 Wait for the user only when you cannot continue: signing fails, access is missing, or data without a backup would be lost. Name what you need.
 

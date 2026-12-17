@@ -74,6 +74,11 @@ the audience's input, without game logic or a database. All five are active Grad
 
 ## GitHub
 
+- When preparing a PR, run `ready-check` and apply verified in-scope fixes and simplifications
+  automatically. Open or keep the PR as a draft until the checks pass and the user explicitly
+  approves marking it ready. A `full-send` run grants that approval. A normal PR request does
+  not. Once ready, hand off unless the user requested further work.
+
 - Issues and specifications live in GitHub Issues. Read them and pull requests with `gh` and
   `--repo Dungeon-CampusMinden/Dungeon`, so the checkout's other remotes cannot affect the lookup.
 - Never rename or delete a remote branch with an open PR merely to improve terminology. GitHub

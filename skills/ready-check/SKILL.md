@@ -5,11 +5,11 @@ description: Validate a branch before its PR goes ready for review, with a chang
 
 # Ready check
 
-The user sees why every part of the diff exists and what could still go, before any reviewer does. Work read-only until they decide in step 5.
+Use automatic mode when preparing a PR under `full-send` or when the project or user authorizes applying fixes. Otherwise report proposals only. Approval to mark a PR ready is separate. For a question or read-only review, use existing results and local refs instead of running checks or fetching. Report gaps and proposals without applying changes or publishing.
 
 ## 1. Confirm the pipeline is green
 
-Read the CI workflows (`.github/workflows/`) and run locally every check they run for the modules the branch touches: linters and style checks such as Checkstyle, formatter checks, build, and tests. Use each project's own commands, on the OS that holds the checkout. Report a red check as a finding; its fix waits for the user's decision in step 5.
+Read the CI workflows (`.github/workflows/`) and run locally every check they run for the modules the branch touches: linters and style checks such as Checkstyle, formatter checks, build, and tests. Use each project's own commands, on the OS that holds the checkout. Record failures and distinguish regressions from pre-existing failures.
 
 Done when every relevant CI check has run locally and is green, or each red check is listed with its output.
 
@@ -42,28 +42,30 @@ Done when every hunk belongs to exactly one unit: the units' line counts add up 
 
 ## 4. Minimal-diff pass
 
-Pick the **reviewers**: every reviewer the user's instructions name for reviews, however many they list. Where they name none, look at what is installed (`codex --version`, `claude --version`, under T3 Code `orchestrator_capabilities`) and take one model of another provider; with your own provider alone, a fresh subagent on its strongest other model, or on your own model when it offers no other.
+Follow the user's review size and model rules. Reuse reviews of the same diff that already covered simplification. Request only the missing review work. If the user specifies no reviewers, look at what is installed (`codex --version`, `claude --version`, under T3 Code `orchestrator_capabilities`) and take one model of another provider; with your own provider alone, a fresh subagent on its strongest other model, or on your own model when it offers no other.
 
-Delegate a read-only review to each reviewer through T3 `delegate_task`, the CLI (`codex exec`, `claude -p`), or your own subagent tool. Give each the base, the diff command, the requirements, and your ledger. Their one question:
+For any missing review, delegate a read-only pass to each selected reviewer through T3 `delegate_task`, the CLI (`codex exec`, `claude -p`), or your own subagent tool. Give each the base, the diff command, the requirements, and your ledger. Their one question:
 
 > What can be removed or simplified while every requirement still holds? For each proposal, show the smaller alternative (exact deletion or code) and the lines saved. Contest any ledger verdict you disagree with.
 
-If quota or an outage blocks a reviewer, or no route here can start it, continue with the remaining ones; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `ship` run, follow its quota rule instead.
+If quota or an outage blocks a reviewer, or no route here can start it, continue with the remaining ones; with none left, use a fresh subagent on a model you can still call; when none can run, report the missing review and keep the PR from going ready. In a `full-send` run, follow its quota rule instead.
 
 Check each proposal against the code yourself and mark it **accept** or **reject**, with a reason when you reject.
 
 Done when every proposal carries a mark.
 
-## 5. Report, then wait
+## 5. Apply and verify
+
+In automatic mode, fix regressions from this change and apply the cuts you accepted. Preserve intended behavior and unrelated work. For product decisions in a `full-send` run, follow that skill's decision rules. Otherwise leave decisions outside the agreed scope unresolved. Rerun affected checks after edits, recheck functional fixes under the user's review rules, and refresh screenshots for visual changes. Update the ledger and diff stat for the final head. Keep a blocked PR in draft.
+
+## 6. Report and hand off
 
 Show the user:
 
 - base SHA and diff stat
 - the ledger as a table: unit | +/− | requirement | verdict
-- the pipeline result from step 1
+- the final check results and any unresolved blockers, following project reporting rules
 - the fixed lists from step 3
 - the models that reviewed, then the accepted cuts with lines saved; rejected proposals in one line each
 
-End the turn and wait for the user's decision. Apply the cuts they pick, rerun the pipeline from step 1 plus screenshots for visual changes, and show the new diff stat. Create the PR ready for review, or mark the draft ready, only after the user's explicit OK and with the pipeline green.
-
-In a `ship` run, skip the wait: apply the accepted cuts, rerun the pipeline, and return to `ship`.
+For a standalone review, stop after the report. When preparing a PR, follow the project's readiness rules. In a `full-send` run, return the results to that skill for publication. For a draft-only request, hand off the draft without asking to mark it ready. Otherwise, when explicit approval is still required, open or update the draft if publication is authorized. Ask for approval once all blockers are resolved. Before marking ready, verify the approved diff still matches the PR and the checks cover its current head. Never mark a PR ready with unresolved blockers or failing required checks.

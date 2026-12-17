@@ -1,6 +1,6 @@
 ---
 name: babysit
-description: Babysit a pull request until it merges: wait for checks, reviews, and other async events, fix what fails, handle feedback, and ask the user about design decisions. Use when the user asks to babysit, watch, or monitor a PR.
+description: "Babysit a pull request until it merges: wait for checks, reviews, and other async events, fix what fails, handle feedback, and ask the user about design decisions. Use when the user asks to babysit, watch, or monitor a PR."
 ---
 
 # Babysit
