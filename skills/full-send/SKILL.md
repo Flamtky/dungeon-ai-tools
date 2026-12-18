@@ -97,4 +97,4 @@ End only processes you started, by PID.
 
 ## Report
 
-Post the report when the PR goes ready for review, and again after the merge with what changed since: what shipped, how each acceptance item was checked, what stays unverified, the notes from step 4, and the change ledger.
+Post the report when the PR goes ready for review, and again after the merge with what changed since: what shipped, how each acceptance item was checked, what stays unverified, and the notes from step 4.

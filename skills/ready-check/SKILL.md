@@ -1,6 +1,6 @@
 ---
 name: ready-check
-description: Validate a branch before its PR goes ready for review, with a change ledger that justifies every part of the diff and an independent minimal-diff pass. Use before a PR goes ready for review where the user's or the project's instructions require it, or when the user asks whether a diff is all necessary.
+description: Validate a branch before its PR goes ready for review by checking the whole diff against the requirements and getting an independent review. Use before a PR goes ready for review where the user's or the project's instructions require it, or when the user asks whether a diff is all necessary.
 ---
 
 # Ready check
@@ -21,7 +21,7 @@ Done when every relevant CI check has run locally and is green, or each red chec
 
 Done when you have the base SHA, `git diff --stat`, and a numbered requirement list.
 
-## 3. Build the change ledger
+## 3. Justify the diff internally
 
 Group the diff into **change units**: one logical change each, possibly spanning files. For every unit record:
 
@@ -42,9 +42,9 @@ Done when every hunk belongs to exactly one unit: the units' line counts add up 
 
 ## 4. Minimal-diff pass
 
-Use the user's review policy. Use `council` when required, including for large or risky changes, skill changes and `full-send`. For small reviews, use `review-loop` when configured. Reuse reviews that already covered the same diff and request only missing work. Apply the selected workflow's provider and fallback rules. A `full-send` run uses its own quota rule.
+Use the user's review policy. Use `council` when required, including for large or risky changes, skill changes and `full-send`. For small low-risk changes, use `review-loop` when available or required. Reuse reviews that already covered the same diff and request only missing work. Apply the selected workflow's provider and fallback rules. A `full-send` run uses its own quota rule.
 
-Only when the user has no review policy, choose a read-only reviewer from another provider or, if unavailable, a fresh subagent on the current provider. If any required review is missing after the workflow's fallback rules, report the gap and keep the PR in draft.
+Only when neither a review policy nor a review skill applies, choose a read-only reviewer from another provider or, if unavailable, a fresh subagent on the current provider. If any required review is missing after the workflow's fallback rules, report the gap and keep the PR in draft.
 
 Give reviewers the base, diff command, requirements and ledger. Ask which changes can be removed or simplified without losing a requirement, what the smaller alternative is, and which ledger verdicts they dispute.
 
@@ -58,12 +58,10 @@ In automatic mode, fix regressions from this change and apply the cuts you accep
 
 ## 6. Report and hand off
 
-Show the user:
+Keep the ledger and category lists internal unless requested. Report:
 
 - base SHA and diff stat
-- the ledger as a table: unit | +/− | requirement | verdict
 - the final check results and any unresolved blockers, following project reporting rules
-- the fixed lists from step 3
 - the models that reviewed, then the accepted cuts with lines saved; rejected proposals in one line each
 
 For a standalone review, stop after the report. When called by `full-stop` or `full-send`, return the verified head, check results, changes and blockers to that workflow. It owns publication and any Ready approval. Never mark a PR ready with unresolved blockers or failing required checks.

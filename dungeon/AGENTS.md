@@ -25,6 +25,8 @@ the audience's input, without game logic or a database. All five are active Grad
   progression, timers, and outcomes; clients submit intent and render synchronized state.
 - The project does not require compatibility migrations or deprecation phases by default.
   Change APIs directly.
+- Until a data format, schema or database first ships, change it in place at version 1.
+  Introduce migrations or version bumps only after that first release.
 - Before incrementing any format, application, or protocol version, compare the effective
   feature result with current `master` and inspect the version's `master..HEAD` history. Bump
   only for a compatibility change introduced by the feature branch and only if an earlier
